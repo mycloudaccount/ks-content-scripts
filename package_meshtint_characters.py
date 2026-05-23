@@ -40,14 +40,43 @@ CONFIG = {
     "upload_previews": True,
     "export_runtime_glb": True,
     "upload_runtime_glb": True,
-    "runtime_export_categories": ["body", "face", "crown", "hat", "headdress", "helmet", "hood", "shoulder"],
+    "runtime_export_categories": [
+        "body",
+        "face",
+        "armor",
+        "bracer",
+        "beard",
+        "belt",
+        "cape",
+        "earrings",
+        "quiver",
+        "vest",
+        "crown",
+        "hat",
+        "headdress",
+        "helmet",
+        "hood",
+        "mask",
+        "shoulder",
+        "sword",
+        "axe",
+        "wand",
+        "bow",
+        "shield",
+        "scythe",
+        "shuriken",
+        "spellbook",
+        "sling",
+    ],
     "runtime_merge_animation_categories": ["body"],
     "runtime_default_face_by_body": {
-        "Character 01": "Face Female 04",
+        "Character 01": "Face Male 04",
         "Character 02": "Face Female 04",
         "Character 03": "Face Female 04",
     },
     "preferred_runtime_motion_mode": "in-place",
+    "weapon_attachment_reference_blend": None,
+    "custom_attached_weapon_descriptors": [],
     "preview_resolution": 256,
     "preview_render_engine": "BLENDER_EEVEE",
     "preview_samples": 32,
@@ -69,7 +98,16 @@ CONFIG = {
         "quiver": "#6f5645",
         "shoulder": "#aaaec8",
         "vest": "#8c6b55",
-        "weapon": "#b9bdc9",
+        "axe": "#b9bdc9",
+        "bow": "#b9bdc9",
+        "shield": "#b9bdc9",
+        "sword": "#b9bdc9",
+        "wand": "#b9bdc9",
+        "scythe": "#b9bdc9",
+        "shuriken": "#b9bdc9",
+        "sling": "#b9bdc9",
+        "spellbook": "#b9bdc9",
+        "arrow": "#b9bdc9",
     },
     "blender_executable": r"C:\Program Files\Blender Foundation\Blender 5.0\blender.exe",
     "skip_existing_previews": True,
@@ -108,7 +146,16 @@ FBX_CATEGORY_PATTERNS = [
     ("belt", re.compile(r"^Belt (\d+)$", re.IGNORECASE)),
     ("bracer", re.compile(r"^Bracer (\d+)$", re.IGNORECASE)),
     ("shoulder", re.compile(r"^Shoulder (\d+)$", re.IGNORECASE)),
-    ("weapon", re.compile(r"^(Arrow|Axe|Bow|Scythe|Shield|Shuriken|Sling|Spellbook|Sword|Wand) (\d+)$", re.IGNORECASE)),
+    ("arrow", re.compile(r"^Arrow (\d+)$", re.IGNORECASE)),
+    ("axe", re.compile(r"^Axe (\d+)$", re.IGNORECASE)),
+    ("bow", re.compile(r"^Bow (\d+)$", re.IGNORECASE)),
+    ("scythe", re.compile(r"^Scythe (\d+)$", re.IGNORECASE)),
+    ("shield", re.compile(r"^Shield (\d+)$", re.IGNORECASE)),
+    ("shuriken", re.compile(r"^Shuriken (\d+)$", re.IGNORECASE)),
+    ("sling", re.compile(r"^Sling (\d+)$", re.IGNORECASE)),
+    ("spellbook", re.compile(r"^Spellbook (\d+)$", re.IGNORECASE)),
+    ("sword", re.compile(r"^Sword (\d+)$", re.IGNORECASE)),
+    ("wand", re.compile(r"^Wand (\d+)$", re.IGNORECASE)),
 ]
 
 
@@ -135,15 +182,39 @@ CATEGORY_FOLDERS = {
     "reference": "references",
     "shoulder": "shoulders",
     "vest": "vests",
-    "weapon": "weapons",
+    "arrow": "weapons",
+    "axe": "weapons",
+    "bow": "weapons",
+    "scythe": "weapons",
+    "shield": "weapons",
+    "shuriken": "weapons",
+    "sling": "weapons",
+    "spellbook": "weapons",
+    "sword": "weapons",
+    "wand": "weapons",
 }
 
-HEADGEAR_CATEGORIES = {"crown", "hat", "headdress", "helmet", "hood"}
+HEADGEAR_CATEGORIES = {"beard", "crown", "earrings", "hat", "headdress", "helmet", "hood", "mask"}
 SHOULDER_ATTACHMENT_CATEGORIES = {"shoulder"}
+FOREARM_ATTACHMENT_CATEGORIES = {"bracer"}
+CHEST_ATTACHMENT_CATEGORIES = {"armor", "belt", "cape", "quiver", "spellbook", "sling", "vest"}
+PELVIS_ATTACHMENT_CATEGORIES = {"belt"}
+WEAPON_ATTACHMENT_CATEGORIES = {
+    "sword",
+    "axe",
+    "wand",
+    "bow",
+    "shield",
+    "scythe",
+    "shuriken",
+}
 BODY_DEPENDENCY_CATEGORIES = (
     {"animation", "costume", "face", "hair"}
     | HEADGEAR_CATEGORIES
+    | FOREARM_ATTACHMENT_CATEGORIES
     | SHOULDER_ATTACHMENT_CATEGORIES
+    | CHEST_ATTACHMENT_CATEGORIES
+    | WEAPON_ATTACHMENT_CATEGORIES
 )
 CATEGORY_FILTER_ALIASES = {
     "headwear": sorted(HEADGEAR_CATEGORIES),
@@ -555,8 +626,6 @@ def classify_fbx(stem):
             result["gender"] = groups[0].lower()
         if "for hat" in stem.lower():
             result["forHat"] = True
-        if category == "weapon":
-            result["weaponType"] = groups[0].lower()
         return result
 
     return {"category": "prop"}
@@ -938,7 +1007,10 @@ def export_runtime_glbs(entries, extract_root):
     face_descriptors_by_family = {}
     hair_descriptors_by_family = {}
     headwear_descriptors = []
+    forearm_descriptors = []
     shoulder_descriptors = []
+    chest_descriptors = []
+    weapon_descriptors = []
 
     for _, descriptor in entries:
         if descriptor.get("localPath"):
@@ -953,8 +1025,14 @@ def export_runtime_glbs(entries, extract_root):
                 hair_descriptors_by_family.setdefault(family, []).append(descriptor)
         if descriptor.get("category") in HEADGEAR_CATEGORIES:
             headwear_descriptors.append(descriptor)
+        if descriptor.get("category") in FOREARM_ATTACHMENT_CATEGORIES:
+            forearm_descriptors.append(descriptor)
         if descriptor.get("category") in SHOULDER_ATTACHMENT_CATEGORIES:
             shoulder_descriptors.append(descriptor)
+        if descriptor.get("category") in CHEST_ATTACHMENT_CATEGORIES:
+            chest_descriptors.append(descriptor)
+        if descriptor.get("category") in WEAPON_ATTACHMENT_CATEGORIES:
+            weapon_descriptors.append(descriptor)
         runtime_path = descriptor.get("runtimePath")
         if not runtime_path:
             continue
@@ -1020,6 +1098,16 @@ def export_runtime_glbs(entries, extract_root):
                 })
             if attached_headwear_descriptors:
                 jobs[-1]["attachedHeadwearDescriptors"] = attached_headwear_descriptors
+            attached_forearm_descriptors = []
+            for forearm_descriptor in forearm_descriptors:
+                attached_forearm_descriptors.append({
+                    "name": forearm_descriptor["name"],
+                    "category": forearm_descriptor["category"],
+                    "runtimeInputPath": runtime_output_by_name.get(forearm_descriptor["name"]),
+                    "sourceInputPath": source_input_by_name.get(forearm_descriptor["name"]),
+                })
+            if attached_forearm_descriptors:
+                jobs[-1]["attachedForearmDescriptors"] = attached_forearm_descriptors
             attached_shoulder_descriptors = []
             for shoulder_descriptor in shoulder_descriptors:
                 attached_shoulder_descriptors.append({
@@ -1030,6 +1118,52 @@ def export_runtime_glbs(entries, extract_root):
                 })
             if attached_shoulder_descriptors:
                 jobs[-1]["attachedShoulderDescriptors"] = attached_shoulder_descriptors
+            attached_chest_descriptors = []
+            for chest_descriptor in chest_descriptors:
+                attached_chest_descriptors.append({
+                    "name": chest_descriptor["name"],
+                    "category": chest_descriptor["category"],
+                    "runtimeInputPath": runtime_output_by_name.get(chest_descriptor["name"]),
+                    "sourceInputPath": source_input_by_name.get(chest_descriptor["name"]),
+                })
+            if attached_chest_descriptors:
+                jobs[-1]["attachedChestDescriptors"] = attached_chest_descriptors
+            attached_weapon_descriptors = []
+            for weapon_descriptor in weapon_descriptors:
+                attached_weapon_descriptors.append({
+                    "name": weapon_descriptor["name"],
+                    "category": weapon_descriptor["category"],
+                    "runtimeInputPath": runtime_output_by_name.get(weapon_descriptor["name"]),
+                    "sourceInputPath": source_input_by_name.get(weapon_descriptor["name"]),
+                })
+            for custom_weapon_descriptor in CONFIG.get("custom_attached_weapon_descriptors", []):
+                source_input_path = custom_weapon_descriptor.get("sourceInputPath")
+                if not source_input_path or not os.path.isfile(source_input_path):
+                    print(
+                        "Skipping custom attached weapon with missing sourceInputPath: "
+                        f"{source_input_path}"
+                    )
+                    continue
+                descriptor_name = (
+                    custom_weapon_descriptor.get("name")
+                    or os.path.splitext(os.path.basename(source_input_path))[0]
+                )
+                descriptor_category = custom_weapon_descriptor.get("category") or "weapon"
+                descriptor_payload = {
+                    "name": descriptor_name,
+                    "category": descriptor_category,
+                    "runtimeInputPath": custom_weapon_descriptor.get("runtimeInputPath"),
+                    "sourceInputPath": source_input_path,
+                }
+                if descriptor_category in CHEST_ATTACHMENT_CATEGORIES:
+                    attached_chest_descriptors.append(descriptor_payload)
+                    continue
+                descriptor_payload["preferredSide"] = custom_weapon_descriptor.get("preferredSide")
+                attached_weapon_descriptors.append(descriptor_payload)
+            if attached_chest_descriptors:
+                jobs[-1]["attachedChestDescriptors"] = attached_chest_descriptors
+            if attached_weapon_descriptors:
+                jobs[-1]["attachedWeaponDescriptors"] = attached_weapon_descriptors
         descriptor["runtimeLocalPath"] = output_path
 
     if not jobs:
@@ -1355,6 +1489,26 @@ def run_runtime_exporter(job_file):
                 return bone
         return None
 
+    def find_weapon_bones_on_armature(armature):
+        left_bone = find_bone_by_names(
+            armature,
+            "RigLPalm",
+            "LPalm",
+            "LeftPalm",
+            "Hand_L",
+        )
+        right_bone = find_bone_by_names(
+            armature,
+            "RigRPalm",
+            "RPalm",
+            "RightPalm",
+            "Hand_R",
+        )
+        return {
+            "left": left_bone,
+            "right": right_bone,
+        }
+
     def resolve_face_mount_matrix():
         mount_object = find_scene_object_by_names("+Head", "Head")
         if mount_object is not None:
@@ -1426,6 +1580,32 @@ def run_runtime_exporter(job_file):
             if head_bone is not None:
                 return armature, head_bone
         raise RuntimeError("Could not find RigHead/Head bone target in body scene")
+
+    def resolve_chest_bone_target():
+        for armature in get_armatures():
+            chest_bone = find_bone_by_names(
+                armature,
+                "RigRibcage",
+                "Ribcage",
+                "Chest",
+                "Spine2",
+            )
+            if chest_bone is not None:
+                return armature, chest_bone
+        raise RuntimeError("Could not find chest bone target in body scene")
+
+    def resolve_pelvis_bone_target():
+        for armature in get_armatures():
+            pelvis_bone = find_bone_by_names(
+                armature,
+                "RigPelvis",
+                "Pelvis",
+                "Hips",
+                "Spine1",
+            )
+            if pelvis_bone is not None:
+                return armature, pelvis_bone
+        raise RuntimeError("Could not find pelvis bone target in body scene")
 
     def parent_object_to_bone_preserve_world(object_to_parent, armature, bone):
         world_matrix = object_to_parent.matrix_world.copy()
@@ -1525,6 +1705,22 @@ def run_runtime_exporter(job_file):
             return mount_object.matrix_world.copy()
 
         return resolve_face_mount_matrix()
+
+    def resolve_chest_mount_matrix(category=None):
+        if category in PELVIS_ATTACHMENT_CATEGORIES:
+            mount_object = find_scene_object_by_names("Pelvis_Plus", "Pelvis Plus", "+Pelvis", "Pelvis")
+            if mount_object is not None:
+                return mount_object.matrix_world.copy()
+
+            armature, pelvis_bone = resolve_pelvis_bone_target()
+            return armature.matrix_world @ pelvis_bone.matrix_local
+
+        mount_object = find_scene_object_by_names("Chest_Plus", "Chest Plus", "+Chest", "Chest")
+        if mount_object is not None:
+            return mount_object.matrix_world.copy()
+
+        armature, chest_bone = resolve_chest_bone_target()
+        return armature.matrix_world @ chest_bone.matrix_local
 
     def rebuild_face_scene_for_runtime_export():
         mount_matrix = resolve_face_mount_matrix()
@@ -1635,6 +1831,68 @@ def run_runtime_exporter(job_file):
 
         # Bake the canonical head-relative transform into the face mesh data so
         # the exported runtime face can sit at identity under +Head.
+        if source_meshes:
+            bpy.ops.object.select_all(action="DESELECT")
+            for obj in source_meshes:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = source_meshes[0]
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+        for obj in source_meshes:
+            obj.parent = runtime_root
+            obj.matrix_parent_inverse = runtime_root.matrix_world.inverted()
+            obj.location = (0.0, 0.0, 0.0)
+            obj.rotation_mode = "XYZ"
+            obj.rotation_euler = (0.0, 0.0, 0.0)
+            obj.scale = (1.0, 1.0, 1.0)
+
+        bpy.context.view_layer.update()
+
+    def rebuild_chest_attachment_scene_for_runtime_export(category=None):
+        mount_matrix = resolve_chest_mount_matrix(category)
+        inverse_mount_matrix = mount_matrix.inverted()
+        source_meshes = [obj for obj in get_mesh_objects() if should_keep_chest_attachment_mesh(obj)]
+        if not source_meshes:
+            raise RuntimeError("No chest attachment mesh objects were found for runtime export")
+
+        objects_to_keep = set()
+        for source_mesh in source_meshes:
+            current = source_mesh
+            while current is not None:
+                objects_to_keep.add(current)
+                current = current.parent
+
+            for modifier in source_mesh.modifiers:
+                if modifier.type == "ARMATURE" and modifier.object is not None:
+                    armature = modifier.object
+                    objects_to_keep.add(armature)
+                    current = armature.parent
+                    while current is not None:
+                        objects_to_keep.add(current)
+                        current = current.parent
+
+        world_matrices = {
+            obj: inverse_mount_matrix @ obj.matrix_world.copy()
+            for obj in objects_to_keep
+        }
+
+        for obj in objects_to_keep:
+            obj.parent = None
+
+        bpy.context.view_layer.update()
+
+        for obj, rebased_matrix in world_matrices.items():
+            obj.matrix_world = rebased_matrix
+
+        for obj in list(bpy.context.scene.objects):
+            if obj in objects_to_keep:
+                continue
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+        runtime_root = bpy.data.objects.new("ChestAttachmentRuntimeRoot", None)
+        runtime_root.matrix_world = Matrix.Identity(4)
+        bpy.context.scene.collection.objects.link(runtime_root)
+
         if source_meshes:
             bpy.ops.object.select_all(action="DESELECT")
             for obj in source_meshes:
@@ -1905,7 +2163,13 @@ def run_runtime_exporter(job_file):
     def should_keep_headwear_mesh(mesh_object):
         return mesh_object.type == "MESH"
 
+    def should_keep_forearm_mesh(mesh_object):
+        return mesh_object.type == "MESH"
+
     def should_keep_shoulder_mesh(mesh_object):
+        return mesh_object.type == "MESH"
+
+    def should_keep_chest_attachment_mesh(mesh_object):
         return mesh_object.type == "MESH"
 
     def resolve_shoulder_bone_targets():
@@ -1934,6 +2198,34 @@ def run_runtime_exporter(job_file):
             "(expected left/right upperarm bones)"
         )
 
+    def resolve_forearm_bone_targets():
+        for armature in get_armatures():
+            left_bone = find_bone_by_names(
+                armature,
+                "RigLForearm",
+                "LForearm",
+                "LeftForearm",
+                "LowerArm_L",
+                "Forearm_L",
+            )
+            right_bone = find_bone_by_names(
+                armature,
+                "RigRForearm",
+                "RForearm",
+                "RightForearm",
+                "LowerArm_R",
+                "Forearm_R",
+            )
+            if left_bone is not None or right_bone is not None:
+                return armature, {
+                    "left": left_bone,
+                    "right": right_bone,
+                }
+        raise RuntimeError(
+            "Could not find forearm bone targets in body scene "
+            "(expected left/right forearm bones)"
+        )
+
     def log_shoulder_objects(label, objects):
         print(f"{label}: {len(objects)} object(s)")
         for obj in objects:
@@ -1956,6 +2248,19 @@ def run_runtime_exporter(job_file):
                 rigid_bind_mesh_to_bone(mesh_object, armature, target_bone)
         else:
             parent_object_to_bone_relative(shoulder_object, armature, target_bone)
+        return target_bone.name
+
+    def attach_forearm_object_to_body(forearm_object, armature, target_bone):
+        if target_bone is None:
+            raise RuntimeError(
+                f"Could not resolve a forearm bone target for object: {forearm_object.name}"
+            )
+        mesh_objects = collect_mesh_objects_in_hierarchy(forearm_object)
+        if mesh_objects:
+            for mesh_object in mesh_objects:
+                rigid_bind_mesh_to_bone(mesh_object, armature, target_bone)
+        else:
+            parent_object_to_bone_relative(forearm_object, armature, target_bone)
         return target_bone.name
 
     def duplicate_object_hierarchy(root_object):
@@ -2062,6 +2367,98 @@ def run_runtime_exporter(job_file):
             return "right"
         return None
 
+    def attach_right_authored_forearm_pair_to_body(forearm_object, armature, forearm_bones):
+        right_bone = forearm_bones.get("right") or forearm_bones.get("left")
+        left_bone = forearm_bones.get("left") or forearm_bones.get("right")
+
+        if right_bone is None or left_bone is None:
+            raise RuntimeError(
+                f"Could not resolve both forearm bone targets for object: {forearm_object.name}"
+            )
+
+        attached_bone_names = []
+        mirrored_root, _ = duplicate_object_hierarchy(forearm_object)
+        mirror_object_hierarchy_on_x(mirrored_root)
+
+        attached_bone_names.append(
+            attach_forearm_object_to_body(forearm_object, armature, right_bone)
+        )
+        attached_bone_names.append(
+            attach_forearm_object_to_body(mirrored_root, armature, left_bone)
+        )
+
+        return attached_bone_names
+
+    def attach_authored_forearm_snap_points(imported_objects, armature, forearm_bones):
+        left_snap_object = find_object_in_collection_by_names(
+            imported_objects,
+            "L_Forearm_Plus",
+            "L Forearm Plus",
+            "LeftForearm_Plus",
+            "Left Forearm Plus",
+            "+L Forearm",
+        )
+        right_snap_object = find_object_in_collection_by_names(
+            imported_objects,
+            "R_Forearm_Plus",
+            "R Forearm Plus",
+            "RightForearm_Plus",
+            "Right Forearm Plus",
+            "+R Forearm",
+        )
+
+        attached_bone_names = []
+        if left_snap_object is not None and forearm_bones.get("left") is not None:
+            attached_bone_names.append(
+                attach_forearm_object_to_body(
+                    left_snap_object,
+                    armature,
+                    forearm_bones.get("left"),
+                )
+            )
+        if right_snap_object is not None and forearm_bones.get("right") is not None:
+            attached_bone_names.append(
+                attach_forearm_object_to_body(
+                    right_snap_object,
+                    armature,
+                    forearm_bones.get("right"),
+                )
+            )
+
+        return attached_bone_names
+
+    def infer_forearm_side(mesh_object):
+        return infer_shoulder_side(mesh_object)
+
+    def attach_forearm_meshes_to_body(forearm_meshes, armature, forearm_bones):
+        attached_bone_names = []
+
+        for forearm_mesh in forearm_meshes:
+            side = infer_forearm_side(forearm_mesh)
+            if side == "left":
+                target_bone = forearm_bones.get("left") or forearm_bones.get("right")
+                attached_bone_names.append(
+                    attach_forearm_object_to_body(forearm_mesh, armature, target_bone)
+                )
+                continue
+
+            if side == "right":
+                target_bone = forearm_bones.get("right") or forearm_bones.get("left")
+                attached_bone_names.append(
+                    attach_forearm_object_to_body(forearm_mesh, armature, target_bone)
+                )
+                continue
+
+            attached_bone_names.extend(
+                attach_right_authored_forearm_pair_to_body(
+                    forearm_mesh,
+                    armature,
+                    forearm_bones,
+                )
+            )
+
+        return attached_bone_names
+
     def attach_shoulder_meshes_to_body(shoulder_meshes, armature, shoulder_bones):
         attached_bone_names = []
 
@@ -2090,6 +2487,209 @@ def run_runtime_exporter(job_file):
             )
 
         return attached_bone_names
+
+    def attach_forearm_fbx_to_body(forearm_source_input_path, forearm_name, texture_search_root=None):
+        armature, forearm_bones = resolve_forearm_bone_targets()
+        existing_object_names = {obj.name for obj in bpy.context.scene.objects}
+        bpy.ops.import_scene.fbx(filepath=forearm_source_input_path)
+        if texture_search_root and os.path.isdir(texture_search_root):
+            bpy.ops.file.find_missing_files(directory=texture_search_root)
+        imported_objects = [
+            obj for obj in bpy.context.scene.objects if obj.name not in existing_object_names
+        ]
+
+        if not imported_objects:
+            raise RuntimeError(
+                f"Import did not add any objects from {forearm_source_input_path}"
+            )
+
+        attached_bone_names = attach_authored_forearm_snap_points(
+            imported_objects,
+            armature,
+            forearm_bones,
+        )
+        if attached_bone_names:
+            bpy.context.view_layer.update()
+            print(
+                f"Attached forearm source FBX {os.path.basename(forearm_source_input_path)} "
+                f"via authored snap points across bones: {', '.join(sorted(set(attached_bone_names)))}"
+            )
+            return
+
+        forearm_meshes = [
+            obj for obj in imported_objects if should_keep_forearm_mesh(obj)
+        ]
+        if not forearm_meshes:
+            raise RuntimeError(
+                f"No forearm mesh objects were found in source FBX: {forearm_source_input_path}"
+            )
+
+        attached_bone_names = attach_forearm_meshes_to_body(
+            forearm_meshes,
+            armature,
+            forearm_bones,
+        )
+
+        bpy.context.view_layer.update()
+        print(
+            f"Attached forearm source FBX {os.path.basename(forearm_source_input_path)} "
+            f"across bones: {', '.join(sorted(set(attached_bone_names)))}"
+        )
+
+    def attach_runtime_forearm_to_body(forearm_runtime_input_path, forearm_name):
+        armature, forearm_bones = resolve_forearm_bone_targets()
+        existing_object_names = {obj.name for obj in bpy.context.scene.objects}
+        bpy.ops.import_scene.gltf(filepath=forearm_runtime_input_path)
+        imported_objects = [
+            obj for obj in bpy.context.scene.objects if obj.name not in existing_object_names
+        ]
+
+        if not imported_objects:
+            raise RuntimeError(
+                f"Import did not add any forearm objects from {forearm_runtime_input_path}"
+            )
+
+        attached_bone_names = attach_authored_forearm_snap_points(
+            imported_objects,
+            armature,
+            forearm_bones,
+        )
+        if attached_bone_names:
+            bpy.context.view_layer.update()
+            print(
+                f"Attached runtime forearm GLB {os.path.basename(forearm_runtime_input_path)} "
+                f"via authored snap points across bones: {', '.join(sorted(set(attached_bone_names)))}"
+            )
+            return
+
+        forearm_meshes = [
+            obj for obj in imported_objects if should_keep_forearm_mesh(obj)
+        ]
+        if not forearm_meshes:
+            raise RuntimeError(
+                f"No forearm mesh objects were found in runtime GLB: {forearm_runtime_input_path}"
+            )
+
+        attached_bone_names = attach_forearm_meshes_to_body(
+            forearm_meshes,
+            armature,
+            forearm_bones,
+        )
+
+        bpy.context.view_layer.update()
+        print(
+            f"Attached runtime forearm GLB {os.path.basename(forearm_runtime_input_path)} "
+            f"across bones: {', '.join(sorted(set(attached_bone_names)))}"
+        )
+
+    def should_keep_weapon_mesh(mesh_object):
+        return mesh_object.type == "MESH"
+
+    def resolve_weapon_bone_targets():
+        for armature in get_armatures():
+            weapon_bones = find_weapon_bones_on_armature(armature)
+            left_bone = weapon_bones.get("left")
+            right_bone = weapon_bones.get("right")
+            if left_bone is not None or right_bone is not None:
+                return armature, weapon_bones
+        raise RuntimeError(
+            "Could not find weapon bone targets in body scene "
+            "(expected left/right palm bones)"
+        )
+
+    def resolve_weapon_preferred_side(weapon_name, weapon_category):
+        normalized_name = (weapon_name or "").strip().lower()
+        if weapon_category == "shield":
+            return "left"
+        if weapon_category in {"bow", "spellbook"}:
+            return "left"
+        if re.search(r"(^|[^a-z])l(eft)?([^a-z]|$)", normalized_name):
+            return "left"
+        if re.search(r"(^|[^a-z])r(ight)?([^a-z]|$)", normalized_name):
+            return "right"
+        return "right"
+
+    def get_bone_world_matrix(armature, bone):
+        return armature.matrix_world @ bone.matrix_local
+
+    def collect_imported_weapon_roots(imported_objects):
+        weapon_objects = [
+            obj
+            for obj in imported_objects
+            if obj.type in {"MESH", "EMPTY", "ARMATURE"}
+        ]
+        return collect_top_level_objects(weapon_objects)
+
+    def log_weapon_objects(label, objects):
+        print(f"{label}: {len(objects)} object(s)")
+        for obj in objects:
+            location = obj.matrix_world.to_translation()
+            parent_name = obj.parent.name if obj.parent is not None else "<none>"
+            print(
+                "  - "
+                f"name={obj.name} type={obj.type} parent={parent_name} "
+                f"world=({location.x:.4f}, {location.y:.4f}, {location.z:.4f})"
+            )
+
+    def collect_top_level_objects(objects):
+        object_names = {obj.name for obj in objects}
+        return [
+            obj
+            for obj in objects
+            if obj.parent is None or obj.parent.name not in object_names
+        ]
+
+    def resolve_weapon_anchor_object(imported_objects, root_objects):
+        prioritized_objects = []
+        prioritized_objects.extend(
+            obj for obj in root_objects if obj.type == "MESH"
+        )
+        prioritized_objects.extend(
+            obj for obj in imported_objects if obj.type == "MESH"
+        )
+        prioritized_objects.extend(root_objects)
+        prioritized_objects.extend(imported_objects)
+
+        seen_names = set()
+        for obj in prioritized_objects:
+            if obj is None or obj.name in seen_names:
+                continue
+            seen_names.add(obj.name)
+            return obj
+        return None
+
+    def snap_imported_weapon_to_bone(imported_objects, root_objects, armature, target_bone):
+        anchor_object = resolve_weapon_anchor_object(imported_objects, root_objects)
+        if anchor_object is None:
+            raise RuntimeError("Could not resolve a weapon anchor object from imported asset")
+
+        bone_world_matrix = get_bone_world_matrix(armature, target_bone)
+        desired_origin = bone_world_matrix.translation
+        current_origin = anchor_object.matrix_world.translation.copy()
+        translation_delta = desired_origin - current_origin
+
+        for imported_object in imported_objects:
+            imported_object.matrix_world.translation = (
+                imported_object.matrix_world.translation + translation_delta
+            )
+
+        bpy.context.view_layer.update()
+        print(
+            f"Snapped weapon mesh origin {anchor_object.name} to bone {target_bone.name} "
+            f"at ({desired_origin.x:.4f}, {desired_origin.y:.4f}, {desired_origin.z:.4f})"
+        )
+        return anchor_object
+
+    def attach_weapon_roots_to_bone(root_objects, armature, target_bone):
+        if target_bone is None:
+            raise RuntimeError("Could not resolve a weapon bone target")
+        if not root_objects:
+            raise RuntimeError("No weapon root objects were found for attachment")
+
+        for root_object in root_objects:
+            parent_object_to_bone_preserve_world(root_object, armature, target_bone)
+
+        return [target_bone.name for _ in root_objects]
 
     def attach_headwear_fbx_to_body(headwear_source_input_path, headwear_name, texture_search_root=None):
         armature, head_bone = resolve_head_bone_target()
@@ -2263,6 +2863,28 @@ def run_runtime_exporter(job_file):
                 f"runtime={runtime_input_path} source={source_input_path}"
             )
 
+    def attach_forearms_to_body(attached_forearm_descriptors, texture_search_root=None):
+        if not attached_forearm_descriptors:
+            return
+
+        for forearm_descriptor in attached_forearm_descriptors:
+            forearm_name = forearm_descriptor.get("name") or "forearm"
+            runtime_input_path = forearm_descriptor.get("runtimeInputPath")
+            source_input_path = forearm_descriptor.get("sourceInputPath")
+
+            if source_input_path and os.path.isfile(source_input_path):
+                attach_forearm_fbx_to_body(source_input_path, forearm_name, texture_search_root)
+                continue
+
+            if runtime_input_path and os.path.isfile(runtime_input_path):
+                attach_runtime_forearm_to_body(runtime_input_path, forearm_name)
+                continue
+
+            raise RuntimeError(
+                f"Attached forearm asset is missing for {forearm_name}: "
+                f"runtime={runtime_input_path} source={source_input_path}"
+            )
+
     def attach_shoulders_to_body(attached_shoulder_descriptors, texture_search_root=None):
         if not attached_shoulder_descriptors:
             return
@@ -2282,6 +2904,280 @@ def run_runtime_exporter(job_file):
 
             raise RuntimeError(
                 f"Attached shoulder asset is missing for {shoulder_name}: "
+                f"runtime={runtime_input_path} source={source_input_path}"
+            )
+
+    def attach_runtime_chest_to_body(chest_runtime_input_path, chest_name, chest_category=None):
+        if chest_category in PELVIS_ATTACHMENT_CATEGORIES:
+            armature, attachment_bone = resolve_pelvis_bone_target()
+        else:
+            armature, attachment_bone = resolve_chest_bone_target()
+        existing_root_names = {obj.name for obj in get_scene_roots()}
+        bpy.ops.import_scene.gltf(filepath=chest_runtime_input_path)
+        imported_roots = [
+            obj for obj in get_scene_roots() if obj.name not in existing_root_names
+        ]
+
+        if not imported_roots:
+            raise RuntimeError(
+                f"Import did not add a chest attachment root from {chest_runtime_input_path}"
+            )
+
+        imported_chest_root = imported_roots[0]
+        imported_chest_root.name = f"RuntimeVariantRoot_{slugify_token(chest_name)}"
+        parent_object_to_bone_preserve_world(imported_chest_root, armature, attachment_bone)
+        bpy.context.view_layer.update()
+        print(
+            f"Attached runtime chest GLB {os.path.basename(chest_runtime_input_path)} "
+            f"under bone {attachment_bone.name}"
+        )
+
+    def attach_chest_fbx_to_body(
+        chest_source_input_path,
+        chest_name,
+        chest_category=None,
+        texture_search_root=None,
+    ):
+        if chest_category in PELVIS_ATTACHMENT_CATEGORIES:
+            armature, attachment_bone = resolve_pelvis_bone_target()
+            snap_target_names = ("Pelvis_Plus", "Pelvis Plus", "+Pelvis")
+            attachment_label = "pelvis"
+        else:
+            armature, attachment_bone = resolve_chest_bone_target()
+            snap_target_names = ("Chest_Plus", "Chest Plus", "+Chest")
+            attachment_label = "chest"
+        existing_object_names = {obj.name for obj in bpy.context.scene.objects}
+        bpy.ops.import_scene.fbx(filepath=chest_source_input_path)
+        if texture_search_root and os.path.isdir(texture_search_root):
+            bpy.ops.file.find_missing_files(directory=texture_search_root)
+        imported_objects = [
+            obj for obj in bpy.context.scene.objects if obj.name not in existing_object_names
+        ]
+
+        if not imported_objects:
+            raise RuntimeError(
+                f"Import did not add any objects from {chest_source_input_path}"
+            )
+
+        snap_object = find_object_in_collection_by_names(
+            imported_objects,
+            *snap_target_names,
+        )
+        if snap_object is not None:
+            parent_object_to_bone_preserve_world(snap_object, armature, attachment_bone)
+            bpy.context.view_layer.update()
+            print(
+                f"Attached {attachment_label} source FBX {os.path.basename(chest_source_input_path)} "
+                f"via authored snap point under bone {attachment_bone.name}"
+            )
+            return
+
+        chest_meshes = [
+            obj for obj in imported_objects if should_keep_chest_attachment_mesh(obj)
+        ]
+        if not chest_meshes:
+            raise RuntimeError(
+                f"No chest attachment mesh objects were found in source FBX: {chest_source_input_path}"
+            )
+
+        for chest_mesh in chest_meshes:
+            parent_object_to_bone_preserve_world(chest_mesh, armature, attachment_bone)
+
+        bpy.context.view_layer.update()
+        print(
+            f"Attached {attachment_label} source FBX {os.path.basename(chest_source_input_path)} "
+            f"using direct {attachment_label}-mesh parenting under bone {attachment_bone.name}"
+        )
+
+    def attach_chests_to_body(attached_chest_descriptors, texture_search_root=None):
+        if not attached_chest_descriptors:
+            return
+
+        for chest_descriptor in attached_chest_descriptors:
+            chest_name = chest_descriptor.get("name") or "chest-attachment"
+            chest_category = chest_descriptor.get("category")
+            runtime_input_path = chest_descriptor.get("runtimeInputPath")
+            source_input_path = chest_descriptor.get("sourceInputPath")
+
+            if source_input_path and os.path.isfile(source_input_path):
+                attach_chest_fbx_to_body(
+                    source_input_path,
+                    chest_name,
+                    chest_category,
+                    texture_search_root,
+                )
+                continue
+
+            if runtime_input_path and os.path.isfile(runtime_input_path):
+                attach_runtime_chest_to_body(runtime_input_path, chest_name, chest_category)
+                continue
+
+            raise RuntimeError(
+                f"Attached chest asset is missing for {chest_name}: "
+                f"runtime={runtime_input_path} source={source_input_path}"
+            )
+
+    def attach_weapon_fbx_to_body(
+        weapon_source_input_path,
+        weapon_name,
+        weapon_category,
+        texture_search_root=None,
+        preferred_side_override=None,
+        preserve_imported_placement=False,
+        skip_reference_placement=False,
+        skip_authored_snap_points=False,
+    ):
+        del preserve_imported_placement
+        del skip_reference_placement
+        del skip_authored_snap_points
+
+        armature, weapon_bones = resolve_weapon_bone_targets()
+        preferred_side = preferred_side_override or resolve_weapon_preferred_side(
+            weapon_name,
+            weapon_category,
+        )
+        target_bone = (
+            weapon_bones.get(preferred_side)
+            or weapon_bones.get("right")
+            or weapon_bones.get("left")
+        )
+        existing_object_names = {obj.name for obj in bpy.context.scene.objects}
+        bpy.ops.import_scene.fbx(filepath=weapon_source_input_path)
+        if texture_search_root and os.path.isdir(texture_search_root):
+            bpy.ops.file.find_missing_files(directory=texture_search_root)
+        imported_objects = [
+            obj for obj in bpy.context.scene.objects if obj.name not in existing_object_names
+        ]
+
+        if not imported_objects:
+            raise RuntimeError(
+                f"Import did not add any objects from {weapon_source_input_path}"
+            )
+
+        log_weapon_objects(
+            f"Imported weapon objects from source FBX {os.path.basename(weapon_source_input_path)}",
+            imported_objects,
+        )
+        weapon_root_objects = collect_imported_weapon_roots(imported_objects)
+        if not weapon_root_objects:
+            raise RuntimeError(
+                f"No weapon root objects were found in source FBX: {weapon_source_input_path}"
+            )
+
+        log_weapon_objects("Weapon root candidates", weapon_root_objects)
+        snap_imported_weapon_to_bone(
+            imported_objects,
+            weapon_root_objects,
+            armature,
+            target_bone,
+        )
+        attach_weapon_roots_to_bone(
+            weapon_root_objects,
+            armature,
+            target_bone,
+        )
+
+        bpy.context.view_layer.update()
+        print(
+            f"Attached weapon source FBX {os.path.basename(weapon_source_input_path)} "
+            f"by snapping origin to bone {target_bone.name}"
+        )
+
+    def attach_runtime_weapon_to_body(
+        weapon_runtime_input_path,
+        weapon_name,
+        weapon_category,
+        preferred_side_override=None,
+        preserve_imported_placement=False,
+        skip_reference_placement=False,
+        skip_authored_snap_points=False,
+    ):
+        del preserve_imported_placement
+        del skip_reference_placement
+        del skip_authored_snap_points
+
+        armature, weapon_bones = resolve_weapon_bone_targets()
+        preferred_side = preferred_side_override or resolve_weapon_preferred_side(
+            weapon_name,
+            weapon_category,
+        )
+        target_bone = (
+            weapon_bones.get(preferred_side)
+            or weapon_bones.get("right")
+            or weapon_bones.get("left")
+        )
+        existing_object_names = {obj.name for obj in bpy.context.scene.objects}
+        bpy.ops.import_scene.gltf(filepath=weapon_runtime_input_path)
+        imported_objects = [
+            obj for obj in bpy.context.scene.objects if obj.name not in existing_object_names
+        ]
+
+        if not imported_objects:
+            raise RuntimeError(
+                f"Import did not add any weapon objects from {weapon_runtime_input_path}"
+            )
+
+        log_weapon_objects(
+            f"Imported weapon objects from runtime GLB {os.path.basename(weapon_runtime_input_path)}",
+            imported_objects,
+        )
+        weapon_root_objects = collect_imported_weapon_roots(imported_objects)
+        if not weapon_root_objects:
+            raise RuntimeError(
+                f"No weapon root objects were found in runtime GLB: {weapon_runtime_input_path}"
+            )
+
+        log_weapon_objects("Runtime weapon root candidates", weapon_root_objects)
+        snap_imported_weapon_to_bone(
+            imported_objects,
+            weapon_root_objects,
+            armature,
+            target_bone,
+        )
+        attach_weapon_roots_to_bone(
+            weapon_root_objects,
+            armature,
+            target_bone,
+        )
+
+        bpy.context.view_layer.update()
+        print(
+            f"Attached runtime weapon GLB {os.path.basename(weapon_runtime_input_path)} "
+            f"by snapping origin to bone {target_bone.name}"
+        )
+
+    def attach_weapons_to_body(attached_weapon_descriptors, texture_search_root=None):
+        if not attached_weapon_descriptors:
+            return
+
+        for weapon_descriptor in attached_weapon_descriptors:
+            weapon_name = weapon_descriptor.get("name") or "weapon"
+            weapon_category = weapon_descriptor.get("category") or "weapon"
+            runtime_input_path = weapon_descriptor.get("runtimeInputPath")
+            source_input_path = weapon_descriptor.get("sourceInputPath")
+            preferred_side = weapon_descriptor.get("preferredSide")
+
+            if source_input_path and os.path.isfile(source_input_path):
+                attach_weapon_fbx_to_body(
+                    source_input_path,
+                    weapon_name,
+                    weapon_category,
+                    texture_search_root,
+                    preferred_side,
+                )
+                continue
+
+            if runtime_input_path and os.path.isfile(runtime_input_path):
+                attach_runtime_weapon_to_body(
+                    runtime_input_path,
+                    weapon_name,
+                    weapon_category,
+                    preferred_side,
+                )
+                continue
+
+            raise RuntimeError(
+                f"Attached weapon asset is missing for {weapon_name}: "
                 f"runtime={runtime_input_path} source={source_input_path}"
             )
 
@@ -2378,7 +3274,10 @@ def run_runtime_exporter(job_file):
         attached_face_descriptors=None,
         attached_hair_descriptors=None,
         attached_headwear_descriptors=None,
+        attached_forearm_descriptors=None,
         attached_shoulder_descriptors=None,
+        attached_chest_descriptors=None,
+        attached_weapon_descriptors=None,
     ):
         import_runtime_body(input_path)
         armatures = get_armatures()
@@ -2413,7 +3312,10 @@ def run_runtime_exporter(job_file):
         attach_faces_to_body(attached_face_descriptors or [], texture_search_root)
         attach_hairs_to_body(attached_hair_descriptors or [], texture_search_root)
         attach_headwears_to_body(attached_headwear_descriptors or [], texture_search_root)
+        attach_forearms_to_body(attached_forearm_descriptors or [], texture_search_root)
         attach_shoulders_to_body(attached_shoulder_descriptors or [], texture_search_root)
+        attach_chests_to_body(attached_chest_descriptors or [], texture_search_root)
+        attach_weapons_to_body(attached_weapon_descriptors or [], texture_search_root)
         bpy.ops.export_scene.gltf(
             filepath=output_path,
             export_format="GLB",
@@ -2434,12 +3336,22 @@ def run_runtime_exporter(job_file):
 
     job_priority = {
         "face": 0,
+        "bracer": 0,
         "crown": 0,
         "hat": 0,
         "headdress": 0,
         "helmet": 0,
         "hood": 0,
         "shoulder": 0,
+        "spellbook": 0,
+        "sling": 0,
+        "sword": 0,
+        "axe": 0,
+        "wand": 0,
+        "bow": 0,
+        "shield": 0,
+        "scythe": 0,
+        "shuriken": 0,
         "body": 1,
     }
 
@@ -2450,7 +3362,10 @@ def run_runtime_exporter(job_file):
         attached_face_descriptors = job.get("attachedFaceDescriptors") or []
         attached_hair_descriptors = job.get("attachedHairDescriptors") or []
         attached_headwear_descriptors = job.get("attachedHeadwearDescriptors") or []
+        attached_forearm_descriptors = job.get("attachedForearmDescriptors") or []
         attached_shoulder_descriptors = job.get("attachedShoulderDescriptors") or []
+        attached_chest_descriptors = job.get("attachedChestDescriptors") or []
+        attached_weapon_descriptors = job.get("attachedWeaponDescriptors") or []
         texture_search_root = job.get("textureSearchRoot")
         animation_input_paths = job.get("animationInputPaths") or []
         ensure_dir(os.path.dirname(output_path))
@@ -2466,7 +3381,10 @@ def run_runtime_exporter(job_file):
                     attached_face_descriptors,
                     attached_hair_descriptors,
                     attached_headwear_descriptors,
+                    attached_forearm_descriptors,
                     attached_shoulder_descriptors,
+                    attached_chest_descriptors,
+                    attached_weapon_descriptors,
                 )
             elif ext == ".fbx":
                 bpy.ops.import_scene.fbx(filepath=input_path)
@@ -2476,12 +3394,19 @@ def run_runtime_exporter(job_file):
                     rebuild_face_scene_for_runtime_export()
                 elif category in HEADGEAR_CATEGORIES:
                     rebuild_headwear_scene_for_runtime_export()
+                elif category in FOREARM_ATTACHMENT_CATEGORIES:
+                    pass
+                elif category in CHEST_ATTACHMENT_CATEGORIES:
+                    rebuild_chest_attachment_scene_for_runtime_export(category)
                 elif category == "body":
                     prune_body_scene_for_runtime_export()
                     attach_faces_to_body(attached_face_descriptors, texture_search_root)
                     attach_hairs_to_body(attached_hair_descriptors, texture_search_root)
                     attach_headwears_to_body(attached_headwear_descriptors, texture_search_root)
+                    attach_forearms_to_body(attached_forearm_descriptors, texture_search_root)
                     attach_shoulders_to_body(attached_shoulder_descriptors, texture_search_root)
+                    attach_chests_to_body(attached_chest_descriptors, texture_search_root)
+                    attach_weapons_to_body(attached_weapon_descriptors, texture_search_root)
                 bpy.ops.export_scene.gltf(
                     filepath=output_path,
                     export_format="GLB",
@@ -2496,12 +3421,19 @@ def run_runtime_exporter(job_file):
                     rebuild_face_scene_for_runtime_export()
                 elif category in HEADGEAR_CATEGORIES:
                     rebuild_headwear_scene_for_runtime_export()
+                elif category in FOREARM_ATTACHMENT_CATEGORIES:
+                    pass
+                elif category in CHEST_ATTACHMENT_CATEGORIES:
+                    rebuild_chest_attachment_scene_for_runtime_export(category)
                 elif category == "body":
                     prune_body_scene_for_runtime_export()
                     attach_faces_to_body(attached_face_descriptors, texture_search_root)
                     attach_hairs_to_body(attached_hair_descriptors, texture_search_root)
                     attach_headwears_to_body(attached_headwear_descriptors, texture_search_root)
+                    attach_forearms_to_body(attached_forearm_descriptors, texture_search_root)
                     attach_shoulders_to_body(attached_shoulder_descriptors, texture_search_root)
+                    attach_chests_to_body(attached_chest_descriptors, texture_search_root)
+                    attach_weapons_to_body(attached_weapon_descriptors, texture_search_root)
                 bpy.ops.export_scene.gltf(
                     filepath=output_path,
                     export_format="GLB",
@@ -2753,6 +3685,7 @@ def run():
 
 if __name__ == "__main__":
     run()
+
 
 
 
