@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+import colorsys
 from PIL import Image
 
 
@@ -81,6 +82,28 @@ CONFIG = {
     "preview_render_engine": "BLENDER_EEVEE",
     "preview_samples": 32,
     "preview_default_texture": "assets/textures/costumes/f-cos-01-purple.png",
+    "generate_skin_mask_assets": True,
+    "skin_mask_folder": "skin-masks",
+    "skin_mask_match_colors": [
+        "#ff8d66",
+        "#fd9b68",
+        "#ff9766",
+        "#efa367",
+        "#e29e60",
+        "#d8925c",
+        "#cd925c",
+        "#e49467",
+        "#da8a4d",
+        "#d86842",
+        "#d68943",
+        "#c5834e",
+        "#c07f44",
+    ],
+    "skin_mask_match_threshold": 20,
+    "skin_mask_falloff": 10,
+    "skin_mask_min_alpha": 12,
+    "skin_mask_group_variability_ratio": 0.005,
+    "skin_mask_group_pixel_delta_threshold": 12,
     "preview_category_materials": {
         "armor": "#b8bccf",
         "beard": "#5f463a",
@@ -109,10 +132,56 @@ CONFIG = {
         "spellbook": "#b9bdc9",
         "arrow": "#b9bdc9",
     },
+    "generated_hair_variants": [
+        {
+            "color": "grey",
+            "sourceColor": "grey",
+            "lightnessScale": 0.86,
+        },
+        {
+            "color": "blue",
+            "sourceColor": "grey",
+            "hue": 0.60,
+            "saturation": 0.68,
+            "lightnessScale": 0.88,
+        },
+        {
+            "color": "green",
+            "sourceColor": "brown",
+            "hue": 0.34,
+            "saturation": 0.70,
+            "lightnessScale": 0.86,
+        },
+        {
+            "color": "pink",
+            "sourceColor": "blonde",
+            "hue": 0.93,
+            "saturation": 0.74,
+            "lightnessScale": 1.02,
+        },
+        {
+            "color": "purple",
+            "sourceColor": "grey",
+            "hue": 0.78,
+            "saturation": 0.52,
+            "lightnessScale": 0.92,
+        },
+        {
+            "color": "silver",
+            "sourceColor": "grey",
+            "hue": 0.58,
+            "saturation": 0.10,
+            "lightnessScale": 1.10,
+        },
+    ],
     "blender_executable": r"C:\Program Files\Blender Foundation\Blender 5.0\blender.exe",
     "skip_existing_previews": True,
     "dry_run": False,
     "focus_categories": None,
+    "force_regenerate_all": False,
+    "force_regenerate_skin_masks": False,
+    "force_regenerate_previews": False,
+    "force_regenerate_runtime_glbs": False,
 }
 
 
@@ -296,6 +365,25 @@ def parse_cli_args(argv):
             CONFIG["render_previews"] = False
             i += 1
             continue
+        if arg == "--force-regenerate-all":
+            CONFIG["force_regenerate_all"] = True
+            CONFIG["force_regenerate_skin_masks"] = True
+            CONFIG["force_regenerate_previews"] = True
+            CONFIG["force_regenerate_runtime_glbs"] = True
+            i += 1
+            continue
+        if arg == "--force-regenerate-skin-masks":
+            CONFIG["force_regenerate_skin_masks"] = True
+            i += 1
+            continue
+        if arg == "--force-regenerate-previews":
+            CONFIG["force_regenerate_previews"] = True
+            i += 1
+            continue
+        if arg == "--force-regenerate-runtime-glbs":
+            CONFIG["force_regenerate_runtime_glbs"] = True
+            i += 1
+            continue
         if arg == "--input-zip":
             if i + 1 >= len(argv):
                 raise ValueError("Expected a path after --input-zip")
@@ -325,6 +413,22 @@ def parse_cli_args(argv):
         raise ValueError(f"Unknown argument: {arg}")
 
     return args
+
+
+def log_regeneration_flags():
+    active_flags = []
+    if CONFIG.get("force_regenerate_all"):
+        active_flags.append("all")
+    else:
+        if CONFIG.get("force_regenerate_skin_masks"):
+            active_flags.append("skin-masks")
+        if CONFIG.get("force_regenerate_previews"):
+            active_flags.append("previews")
+        if CONFIG.get("force_regenerate_runtime_glbs"):
+            active_flags.append("runtime-glbs")
+
+    if active_flags:
+        print("Force regeneration enabled for: " + ", ".join(active_flags))
 
 
 def load_config_file(config_path):
@@ -645,13 +749,307 @@ def parse_texture_name(stem):
 
 
 def parse_hair_texture_name(stem):
-    match = re.match(r"^Hair (Black|Blonde|Brown|Grey|Orange)$", stem, re.IGNORECASE)
+    match = re.match(r"^Hair (.+)$", stem, re.IGNORECASE)
     if not match:
+        return {}
+
+    color = match.group(1).strip().lower().replace(" ", "-")
+    if not color:
         return {}
 
     return {
         "category": "hair",
-        "color": match.group(1).lower(),
+        "color": color,
+    }
+
+
+def format_color_label(color):
+    return " ".join(part.capitalize() for part in str(color).split("-") if part)
+
+
+def build_generated_hair_texture_descriptor(source_descriptor, variant_spec):
+    color = str(variant_spec.get("color", "")).strip().lower()
+    if not color:
+        return None
+
+    label = format_color_label(color)
+    stem = f"Hair {label}"
+    safe_filename = f"{slugify_file_stem(stem)}.png"
+    public_path = normalize_rel_path(f"assets/textures/hair/{safe_filename}")
+    preview_path = normalize_rel_path(f"previews/textures/hair/{safe_filename}")
+
+    return {
+        "id": slugify_token(stem),
+        "name": stem,
+        "kind": "texture",
+        "category": "hair",
+        "path": public_path,
+        "assetPath": public_path,
+        "assetBlobPath": build_asset_blob_name(public_path),
+        "assetUrlPath": build_character_asset_api_path(public_path),
+        "blobPath": build_asset_blob_name(public_path),
+        "previewPath": preview_path,
+        "previewBlobPath": build_asset_blob_name(preview_path),
+        "previewUrlPath": build_character_asset_api_path(preview_path),
+        "sourcePath": f"Generated/{stem}.png",
+        "sourceFileName": f"{stem}.png",
+        "sizeBytes": source_descriptor.get("sizeBytes"),
+        "generatedFromFormat": "png",
+        "format": "png",
+        "color": color,
+        "generatedHairSourceArchivePath": source_descriptor.get("generatedFromArchivePath"),
+        "generatedHairVariant": {
+            key: value
+            for key, value in variant_spec.items()
+            if key != "color"
+        },
+    }
+
+
+def apply_generated_hair_variants(entries):
+    variant_specs = CONFIG.get("generated_hair_variants", [])
+    if not variant_specs:
+        return entries
+
+    base_hair_records = {}
+    existing_hair_records = {}
+    for index, (zip_entry, descriptor) in enumerate(entries):
+        if descriptor.get("kind") != "texture" or descriptor.get("category") != "hair":
+            continue
+
+        color = str(descriptor.get("color", "")).strip().lower()
+        if not color:
+            continue
+
+        existing_hair_records[color] = (index, zip_entry, descriptor)
+        if descriptor.get("generatedFromArchivePath"):
+            base_hair_records.setdefault(color, (zip_entry, descriptor))
+
+    generated_entries = list(entries)
+    appended_records = []
+    for variant_spec in variant_specs:
+        target_color = str(variant_spec.get("color", "")).strip().lower()
+        source_color = str(variant_spec.get("sourceColor", "")).strip().lower()
+        source_record = base_hair_records.get(source_color)
+        if not target_color or not source_record:
+            continue
+
+        _, source_descriptor = source_record
+        generated_descriptor = build_generated_hair_texture_descriptor(source_descriptor, variant_spec)
+        if not generated_descriptor:
+            continue
+
+        existing_record = existing_hair_records.get(target_color)
+        if existing_record:
+            existing_index, existing_zip_entry, _ = existing_record
+            generated_entries[existing_index] = (existing_zip_entry, generated_descriptor)
+        else:
+            appended_records.append((source_record[0], generated_descriptor))
+
+    generated_entries.extend(appended_records)
+    return generated_entries
+
+
+def build_generated_hair_variant_mask(zip_file, entries):
+    source_archive_paths = []
+    seen_paths = set()
+    for _, descriptor in entries:
+        if (
+            descriptor.get("kind") == "texture"
+            and descriptor.get("category") == "hair"
+            and descriptor.get("generatedFromArchivePath")
+            and not descriptor.get("generatedHairSourceArchivePath")
+        ):
+            archive_path = descriptor.get("generatedFromArchivePath")
+            if archive_path and archive_path not in seen_paths:
+                source_archive_paths.append(archive_path)
+                seen_paths.add(archive_path)
+
+    if len(source_archive_paths) < 2:
+        return None
+
+    images = []
+    for archive_path in source_archive_paths:
+        with zip_file.open(archive_path, "r") as source:
+            images.append(Image.open(io.BytesIO(source.read())).convert("RGBA"))
+
+    width, height = images[0].size
+    if any(image.size != (width, height) for image in images[1:]):
+        return None
+
+    varying_pixels = []
+    for y in range(height):
+        for x in range(width):
+            pixel_values = {image.getpixel((x, y)) for image in images}
+            if len(pixel_values) > 1:
+                varying_pixels.append((x, y))
+
+    return varying_pixels
+
+
+def render_generated_hair_variant(source_image, variant_spec, varying_pixels):
+    image = source_image.convert("RGBA")
+    output = image.copy()
+    if not varying_pixels:
+        return output
+
+    target_hue = variant_spec.get("hue")
+    target_saturation = variant_spec.get("saturation")
+    lightness_scale = float(variant_spec.get("lightnessScale", 1.0))
+
+    for x, y in varying_pixels:
+        red, green, blue, alpha = image.getpixel((x, y))
+        if alpha == 0:
+            continue
+
+        hue, lightness, saturation = colorsys.rgb_to_hls(red / 255, green / 255, blue / 255)
+        next_hue = hue if target_hue is None else float(target_hue)
+        next_saturation = saturation if target_saturation is None else float(target_saturation)
+        next_lightness = max(0.0, min(1.0, lightness * lightness_scale))
+        next_red, next_green, next_blue = colorsys.hls_to_rgb(
+            max(0.0, min(1.0, next_hue)),
+            next_lightness,
+            max(0.0, min(1.0, next_saturation)),
+        )
+        output.putpixel(
+            (x, y),
+            (round(next_red * 255), round(next_green * 255), round(next_blue * 255), alpha),
+        )
+
+    return output
+
+
+def parse_hex_rgb(value):
+    normalized = value.strip().lstrip("#")
+    if len(normalized) != 6:
+        raise ValueError(f"Expected 6-digit RGB hex value, got: {value}")
+    return tuple(int(normalized[index:index + 2], 16) for index in range(0, 6, 2))
+
+
+def get_skin_mask_reference_colors():
+    return [parse_hex_rgb(value) for value in CONFIG.get("skin_mask_match_colors", [])]
+
+
+def build_variant_skin_mask_public_path(texture_descriptor):
+    safe_stem = slugify_file_stem(texture_descriptor["name"])
+    file_name = f"{safe_stem}-skin-mask.png"
+    folder = CONFIG.get("skin_mask_folder", "skin-masks").strip("/\\")
+    return normalize_rel_path(f"assets/textures/{folder}/{file_name}")
+
+
+def build_shared_skin_mask_key(texture_descriptor):
+    if texture_descriptor.get("category") != "costume":
+        return None
+
+    costume_id = texture_descriptor.get("costumeId")
+    gender = (texture_descriptor.get("gender") or "").strip().lower()
+    if not costume_id or gender not in {"female", "male"}:
+        return None
+
+    gender_token = "f" if gender == "female" else "m"
+    return f"{gender_token}-{str(costume_id).replace('_', '-')}"
+
+
+def build_shared_skin_mask_public_path(texture_descriptor):
+    shared_key = build_shared_skin_mask_key(texture_descriptor)
+    if not shared_key:
+        return build_variant_skin_mask_public_path(texture_descriptor)
+
+    file_name = f"{shared_key}-skin-mask.png"
+    folder = CONFIG.get("skin_mask_folder", "skin-masks").strip("/\\")
+    return normalize_rel_path(f"assets/textures/{folder}/{file_name}")
+
+
+def describe_skin_mask_asset(public_path):
+    return {
+        "skinMaskPath": public_path,
+        "skinMaskBlobPath": build_asset_blob_name(public_path),
+        "skinMaskUrlPath": build_character_asset_api_path(public_path),
+    }
+
+
+def should_generate_skin_mask(descriptor):
+    return (
+        CONFIG.get("generate_skin_mask_assets", True)
+        and descriptor.get("kind") == "texture"
+        and descriptor.get("category") == "costume"
+    )
+
+
+def measure_color_distance(left, right):
+    return (
+        ((left[0] - right[0]) ** 2)
+        + ((left[1] - right[1]) ** 2)
+        + ((left[2] - right[2]) ** 2)
+    ) ** 0.5
+
+
+def count_skin_mask_difference_pixels(reference_image, candidate_image):
+    if reference_image.size != candidate_image.size:
+        width = max(reference_image.size[0], candidate_image.size[0])
+        height = max(reference_image.size[1], candidate_image.size[1])
+        return width * height
+
+    delta_threshold = max(0, int(CONFIG.get("skin_mask_group_pixel_delta_threshold", 12)))
+    reference_bytes = reference_image.tobytes()
+    candidate_bytes = candidate_image.tobytes()
+    return sum(
+        1
+        for left, right in zip(reference_bytes, candidate_bytes)
+        if abs(left - right) > delta_threshold
+    )
+
+
+def build_skin_mask_image(source_image):
+    rgba_image = source_image.convert("RGBA")
+    reference_colors = get_skin_mask_reference_colors()
+    if not reference_colors:
+        return Image.new("L", rgba_image.size, 0), {"skinPixelCount": 0, "skinCoverage": 0.0}
+
+    threshold = max(0, int(CONFIG.get("skin_mask_match_threshold", 20)))
+    falloff = max(0, int(CONFIG.get("skin_mask_falloff", 10)))
+    min_alpha = max(0, int(CONFIG.get("skin_mask_min_alpha", 12)))
+
+    mask_image = Image.new("L", rgba_image.size, 0)
+    source_pixels = rgba_image.load()
+    mask_pixels = mask_image.load()
+    matched_pixels = 0
+    width, height = rgba_image.size
+    upper_bound = threshold + falloff
+
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = source_pixels[x, y]
+            if alpha < min_alpha:
+                continue
+
+            distance = min(
+                measure_color_distance((red, green, blue), reference_color)
+                for reference_color in reference_colors
+            )
+            if distance > upper_bound:
+                continue
+
+            if falloff > 0 and distance > threshold:
+                normalized = (upper_bound - distance) / falloff
+                mask_value = max(0, min(255, int(round(normalized * 255))))
+            else:
+                mask_value = 255
+
+            if mask_value <= 0:
+                continue
+
+            mask_pixels[x, y] = mask_value
+            matched_pixels += 1
+
+    total_pixels = width * height
+    coverage = matched_pixels / total_pixels if total_pixels else 0.0
+    return mask_image, {
+        "skinPixelCount": matched_pixels,
+        "skinCoverage": round(coverage, 6),
+        "skinMaskMatchThreshold": threshold,
+        "skinMaskFalloff": falloff,
+        "skinMaskReferenceColors": [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in reference_colors],
     }
 
 
@@ -694,7 +1092,7 @@ def get_entry_descriptor(zip_entry):
         public_path = normalize_rel_path(f"assets/{folder}/{safe_filename}")
         preview_path = normalize_rel_path(f"previews/{folder}/{safe_preview_filename}")
 
-    return {
+    descriptor = {
         "id": slugify_token(stem),
         "name": stem,
         "kind": kind,
@@ -712,10 +1110,20 @@ def get_entry_descriptor(zip_entry):
         "sizeBytes": zip_entry.file_size,
         **metadata,
     }
+    if should_generate_skin_mask(descriptor):
+        shared_key = build_shared_skin_mask_key(descriptor)
+        descriptor["skinMaskGroupKey"] = shared_key
+        descriptor["skinMaskSharedPath"] = build_shared_skin_mask_public_path(descriptor)
+        descriptor["skinMaskVariantPath"] = build_variant_skin_mask_public_path(descriptor)
+    return descriptor
 
 
 def get_generated_hair_texture_descriptor(zip_entry):
     source_path = strip_archive_root(zip_entry.filename)
+    path_parts = [part for part in source_path.replace("\\", "/").split("/") if part]
+    if len(path_parts) < 2 or path_parts[0].lower() != "textures":
+        return None
+
     filename = os.path.basename(source_path)
     stem, _ = os.path.splitext(filename)
     metadata = parse_hair_texture_name(stem)
@@ -808,6 +1216,7 @@ def collect_entries(zip_file):
         if generated_descriptor:
             entries.append((zip_entry, generated_descriptor))
 
+    entries = apply_generated_hair_variants(entries)
     entries.sort(key=lambda item: item[1]["path"])
     return entries
 
@@ -832,11 +1241,32 @@ def write_json(path, payload):
 
 
 def extract_zip_entries(zip_file, entries, extract_root):
+    generated_hair_variant_mask = build_generated_hair_variant_mask(zip_file, entries)
+    total_skin_masks = sum(1 for _, descriptor in entries if should_generate_skin_mask(descriptor))
+    processed_skin_masks = 0
+    shared_skin_mask_records = {}
+    max_variability_ratio = max(0.0, float(CONFIG.get("skin_mask_group_variability_ratio", 0.005)))
+
+    if total_skin_masks and (
+        CONFIG.get("force_regenerate_all") or CONFIG.get("force_regenerate_skin_masks")
+    ):
+        print("Force regeneration requested for skin masks.")
+
     for zip_entry, descriptor in entries:
         local_path = os.path.join(extract_root, *descriptor["path"].split("/"))
         ensure_dir(os.path.dirname(local_path))
+        generated_hair_source_archive_path = descriptor.get("generatedHairSourceArchivePath")
         generated_from_archive_path = descriptor.get("generatedFromArchivePath")
-        if generated_from_archive_path:
+        if generated_hair_source_archive_path:
+            with zip_file.open(generated_hair_source_archive_path, "r") as source:
+                source_image = Image.open(io.BytesIO(source.read())).convert("RGBA")
+            image = render_generated_hair_variant(
+                source_image,
+                descriptor.get("generatedHairVariant", {}),
+                generated_hair_variant_mask,
+            )
+            image.save(local_path, format="PNG")
+        elif generated_from_archive_path:
             with zip_file.open(generated_from_archive_path, "r") as source:
                 image = Image.open(io.BytesIO(source.read())).convert("RGBA")
                 image.save(local_path, format="PNG")
@@ -844,6 +1274,80 @@ def extract_zip_entries(zip_file, entries, extract_root):
             with zip_file.open(zip_entry, "r") as source, open(local_path, "wb") as target:
                 shutil.copyfileobj(source, target)
         descriptor["localPath"] = local_path
+        if should_generate_skin_mask(descriptor):
+            processed_skin_masks += 1
+            print(
+                "Generating skin mask "
+                f"{processed_skin_masks}/{total_skin_masks}: {descriptor['name']}"
+            )
+            with Image.open(local_path) as source_image:
+                skin_mask_image, skin_mask_metadata = build_skin_mask_image(source_image)
+            descriptor.update(skin_mask_metadata)
+
+            shared_group_key = descriptor.get("skinMaskGroupKey")
+            shared_record = (
+                shared_skin_mask_records.get(shared_group_key) if shared_group_key else None
+            )
+            if shared_record:
+                total_pixels = skin_mask_image.size[0] * skin_mask_image.size[1]
+                difference_pixels = count_skin_mask_difference_pixels(
+                    shared_record["image"],
+                    skin_mask_image,
+                )
+                variability_ratio = difference_pixels / total_pixels if total_pixels else 0.0
+                descriptor["skinMaskDifferencePixels"] = difference_pixels
+                descriptor["skinMaskDifferenceRatio"] = round(variability_ratio, 6)
+
+                if variability_ratio <= max_variability_ratio:
+                    descriptor.update(describe_skin_mask_asset(shared_record["path"]))
+                    descriptor["skinMaskLocalPath"] = shared_record["localPath"]
+                    descriptor["skinMaskMode"] = "shared"
+                    descriptor["skinMaskShared"] = True
+                    descriptor["skinMaskSharedWith"] = shared_record["descriptorName"]
+                    print(
+                        "Reused shared skin mask: "
+                        f"{shared_record['path']} for {descriptor['name']} "
+                        f"(diff {difference_pixels} pixels, {variability_ratio:.2%})"
+                    )
+                    continue
+
+                print(
+                    "Skin mask variation exceeded threshold; "
+                    f"keeping dedicated mask for {descriptor['name']} "
+                    f"(diff {difference_pixels} pixels, {variability_ratio:.2%})"
+                )
+
+            if shared_group_key and not shared_record:
+                skin_mask_path = descriptor.get("skinMaskSharedPath")
+                descriptor["skinMaskMode"] = "shared"
+                descriptor["skinMaskShared"] = True
+            else:
+                skin_mask_path = descriptor.get("skinMaskVariantPath")
+                descriptor["skinMaskMode"] = "variant"
+                descriptor["skinMaskShared"] = False
+
+            if skin_mask_path:
+                local_skin_mask_path = os.path.join(extract_root, *skin_mask_path.split("/"))
+                ensure_dir(os.path.dirname(local_skin_mask_path))
+                skin_mask_image.save(local_skin_mask_path, format="PNG")
+                descriptor.update(describe_skin_mask_asset(skin_mask_path))
+                descriptor["skinMaskLocalPath"] = local_skin_mask_path
+
+                if shared_group_key and not shared_record:
+                    shared_skin_mask_records[shared_group_key] = {
+                        "image": skin_mask_image.copy(),
+                        "path": skin_mask_path,
+                        "localPath": local_skin_mask_path,
+                        "descriptorName": descriptor["name"],
+                    }
+
+                print(
+                    "Saved skin mask: "
+                    f"{skin_mask_path} "
+                    f"({skin_mask_metadata.get('skinPixelCount', 0)} pixels, "
+                    f"{skin_mask_metadata.get('skinCoverage', 0.0):.2%} coverage, "
+                    f"mode {descriptor.get('skinMaskMode', 'variant')})"
+                )
 
 
 def copy_texture_previews(entries, extract_root):
@@ -932,6 +1436,9 @@ def find_blender_executable():
 def render_previews(entries, extract_root):
     jobs = []
     texture_search_root = prepare_blender_texture_search(entries, extract_root)
+    force_regenerate_previews = bool(
+        CONFIG.get("force_regenerate_all") or CONFIG.get("force_regenerate_previews")
+    )
     default_texture = CONFIG.get("preview_default_texture")
     default_texture_path = (
         os.path.join(extract_root, *normalize_rel_path(default_texture).split("/"))
@@ -943,7 +1450,11 @@ def render_previews(entries, extract_root):
             continue
 
         preview_path = os.path.join(extract_root, *descriptor["previewPath"].split("/"))
-        if CONFIG.get("skip_existing_previews") and os.path.isfile(preview_path):
+        if (
+            CONFIG.get("skip_existing_previews")
+            and not force_regenerate_previews
+            and os.path.isfile(preview_path)
+        ):
             descriptor["previewLocalPath"] = preview_path
             continue
 
@@ -1002,6 +1513,8 @@ def export_runtime_glbs(entries, extract_root):
         extract_root,
         include_psd_preview_sources=True,
     )
+    if CONFIG.get("force_regenerate_all") or CONFIG.get("force_regenerate_runtime_glbs"):
+        print("Force regeneration requested for runtime GLBs.")
     runtime_output_by_name = {}
     source_input_by_name = {}
     face_descriptors_by_family = {}
@@ -1209,7 +1722,14 @@ def build_manifest(entries):
         manifest_entry = {
             key: value
             for key, value in descriptor.items()
-            if key not in {"localPath", "previewLocalPath", "runtimeLocalPath"}
+            if key not in {
+                "localPath",
+                "previewLocalPath",
+                "runtimeLocalPath",
+                "skinMaskLocalPath",
+                "skinMaskSharedPath",
+                "skinMaskVariantPath",
+            }
         }
         if manifest_entry["kind"] == "model":
             models.append(manifest_entry)
@@ -1302,10 +1822,23 @@ def copy_source_archive(input_zip, archive_path):
 
 
 def upload_individual_files(container_client, entries):
+    uploaded_skin_mask_blobs = set()
+
     for _, descriptor in entries:
         local_path = descriptor.get("localPath")
         if local_path and os.path.isfile(local_path):
             upload_file_to_azure(container_client, local_path, descriptor["assetBlobPath"])
+
+        skin_mask_path = descriptor.get("skinMaskLocalPath")
+        skin_mask_blob_path = descriptor.get("skinMaskBlobPath")
+        if (
+            skin_mask_path
+            and skin_mask_blob_path
+            and skin_mask_blob_path not in uploaded_skin_mask_blobs
+            and os.path.isfile(skin_mask_path)
+        ):
+            upload_file_to_azure(container_client, skin_mask_path, skin_mask_blob_path)
+            uploaded_skin_mask_blobs.add(skin_mask_blob_path)
 
         runtime_path = descriptor.get("runtimeLocalPath")
         runtime_blob_path = descriptor.get("runtimeBlobPath")
@@ -3611,6 +4144,8 @@ def run():
     if args["runtime_job"]:
         run_runtime_exporter(args["runtime_job"])
         return
+
+    log_regeneration_flags()
 
     input_zip = resolve_input_zip_path()
     print(f"Using source ZIP: {input_zip}")
