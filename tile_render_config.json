@@ -22,12 +22,14 @@
   "lighting_mode": "CAMERA",
   "cleanup_between_files": true,
 
-  "upload_to_azure": true,
+  "upload_to_azure": false,
   "azure_upload_mode": "zip",
   "azure_storage_account_name": "ksstorage",
   "azure_container_name": "game-assets",
   "azure_blob_prefix": "tiles",
   "azure_zip_filename": "tiles_bundle.zip",
+  "write_local_bundle_zip": true,
+  "bundle_zip_filename": "tiles_bundle.zip",
 
   "write_tiles_manifest": true,
   "tiles_manifest_filename": "tiles.json",

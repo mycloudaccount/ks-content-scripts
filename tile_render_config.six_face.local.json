@@ -26,6 +26,8 @@
   "azure_container_name": "game-assets",
   "azure_blob_prefix": "tiles",
   "azure_zip_filename": "tiles_bundle.zip",
+  "write_local_bundle_zip": true,
+  "bundle_zip_filename": "tiles_bundle.zip",
   "write_tiles_manifest": true,
   "tiles_manifest_filename": "tiles.json",
   "tiles_manifest_version": 1,
@@ -97,7 +99,6 @@
       }
     }
   },
-  "write_local_bundle_zip": true,
   "face_views": [
     "top",
     "bottom"

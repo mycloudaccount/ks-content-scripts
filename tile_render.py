@@ -2,7 +2,8 @@
 # Kingdom Stack - Batch Tile Renderer (Viewport-Fit Edition)
 # Blender 3.6+ / 4.x
 #
-# Now includes Azure Blob upload support.
+# Writes the tiles bundle locally. Azure Blob upload is legacy and off by default (#158): it only runs
+# with upload_to_azure set to true, which nothing ships with.
 # ============================================================
 
 import bpy
@@ -76,15 +77,18 @@ CONFIG = {
     # -----------------------------
     # AZURE BLOB CONFIG
     # -----------------------------
-    "upload_to_azure": True,
+    # #158: off by default; no ongoing Azure use. Only an explicit "upload_to_azure": true uploads.
+    "upload_to_azure": False,
     "azure_upload_mode": "individual",
     "azure_storage_account_name": "ksstorage",
     "azure_container_name": "game-assets",
     # Optional virtual folder inside the container
     "azure_blob_prefix": "tiles",
     "azure_zip_filename": "tiles_bundle.zip",
-    # #158: also write the bundle zip locally when not uploading (offline runs).
-    "write_local_bundle_zip": False,
+    # #158: write the bundle zip locally (on by default), named bundle_zip_filename, independent of the
+    # Azure blob name above.
+    "write_local_bundle_zip": True,
+    "bundle_zip_filename": "tiles_bundle.zip",
 
     # -----------------------------
     # TILE MANIFEST CONFIG
@@ -257,7 +261,7 @@ def ensure_dir(path: str):
 
 
 def parse_cli_args(argv):
-    args = {"config": None}
+    args = {"config": None, "input_dir": None, "output_dir": None}
 
     if "--" in argv:
         argv = argv[argv.index("--") + 1:]
@@ -271,6 +275,12 @@ def parse_cli_args(argv):
             if i + 1 >= len(argv):
                 raise ValueError("Expected a path after --config")
             args["config"] = argv[i + 1]
+            i += 2
+            continue
+        if arg in ("--input-dir", "--output-dir"):
+            if i + 1 >= len(argv):
+                raise ValueError(f"Expected a path after {arg}")
+            args[arg[2:].replace("-", "_")] = argv[i + 1]
             i += 2
             continue
         raise ValueError(f"Unknown argument: {arg}")
@@ -620,6 +630,9 @@ def run():
     args = parse_cli_args(sys.argv)
     if args["config"]:
         load_config_file(args["config"])
+    for key in ("input_dir", "output_dir"):
+        if args[key]:
+            CONFIG[key] = args[key]
 
     input_dir = CONFIG["input_dir"]
     output_dir = CONFIG["output_dir"]
@@ -744,7 +757,7 @@ def run():
         upload_file_to_azure(container_client, zip_path, zip_blob_name)
     elif collect_bundle:
         # #158: offline run, the same zip written locally and nothing uploaded.
-        zip_path = os.path.join(output_dir, CONFIG["azure_zip_filename"])
+        zip_path = os.path.join(output_dir, CONFIG["bundle_zip_filename"])
         create_zip_bundle(zip_path, bundle_files)
         print("Wrote local bundle:", zip_path)
 

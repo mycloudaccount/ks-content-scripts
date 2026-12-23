@@ -31,21 +31,26 @@ markers on the back, front and +X edges, so a rotated or mirrored face fails the
 ## Tools
 | File | What it does |
 |---|---|
-| `tile_render.py` | Renders a folder of OBJ models. New config, both off by default: `face_views` (e.g. `["top", "bottom"]`) and `write_local_bundle_zip` (write `tiles_bundle.zip` locally when not uploading). |
-| `tile_render_config.six_face.local.json` | A local, offline six-face config: faces on, upload off, local zip on. Set `input_dir` and `output_dir`. The shipped `tile_render_config.json` is unchanged. |
+| `tile_render.py` | Renders a folder of OBJ models into `bundle_zip_filename` (`tiles_bundle.zip`) locally. **Azure upload is off by default** (`upload_to_azure: false` in the script and in the shipped config); only an explicit `true` uploads. `face_views` (e.g. `["top", "bottom"]`, default none) adds faces. `--input-dir` / `--output-dir` override the config's folders. |
+| `tile_render_config.six_face.local.json` | The shipped config with faces on. Set `input_dir` / `output_dir`, or pass them on the command line. |
+| `test_offline_default.py` | Offline-default regression, run in Blender: blocks any `azure` import, socket connection and DNS lookup, and records blob-client calls, while running the shipped config and the script's own defaults. Must report no cloud use and a local zip. |
+| `test_validate_tile_bundle.py` | Unit tests for the validator (`python -m unittest test_validate_tile_bundle`). |
 | `vox_to_obj.py` | Scripted VOX→OBJ in MagicaVoxel's export convention, plus the palette `.mtl`/`.png` an OBJ needs (`--palette-only` for an existing export). Never modifies the `.vox`. |
 | `make_orientation_fixture.py`, `check_orientation.py` | The orientation fixture and its check. |
-| `validate_tile_bundle.py` | Validates a bundle: manifest v1/v2, references, 256 × 256 8-bit RGBA images, no face in `images`, and with `--reference` that a v2 bundle leaves every v1 field unchanged. |
+| `validate_tile_bundle.py` | Validates a bundle: manifest version 1 or 2, unique tile ids, no two zip entries with the same file name, plain-file-name references that exist, 256 × 256 8-bit RGBA images, no face in `images`, and with `--reference` that a v2 bundle leaves every v1 field unchanged. |
 | `png_lite.py` | Standard-library PNG read/write shared by the tools (no extra packages, so it also runs in Blender's Python). |
 
-## Offline run (no upload)
+## Offline run (no upload, the default)
 ```powershell
 # 1. Models: MagicaVoxel OBJ exports (or vox_to_obj.py output) with their .mtl/.png, in input_dir.
 python vox_to_obj.py path\to\model.vox input_dir --palette-only   # palette + material for an existing export
-# 2. Render with faces into a local bundle (set input_dir/output_dir in the config first).
-& "C:\Program Files\Blender Foundation\Blender 5.0\blender.exe" -b --factory-startup --python tile_render.py -- --config tile_render_config.six_face.local.json
+# 2. Render with faces into a local bundle.
+& "C:\Program Files\Blender Foundation\Blender 5.0\blender.exe" -b --factory-startup --python tile_render.py -- --config tile_render_config.six_face.local.json --input-dir input_dir --output-dir output_dir
 # 3. Validate against the current v1 manifest.
 python validate_tile_bundle.py output_dir\tiles_bundle.zip --reference current_v1_tiles.json --require-faces top,bottom
+# 4. Offline-default regression (no cloud use, even with the shipped config or no config).
+& "C:\Program Files\Blender Foundation\Blender 5.0\blender.exe" -b --factory-startup --python-exit-code 1 --python test_offline_default.py -- --input-dir input_dir --output-dir check_dir
+python -m unittest test_validate_tile_bundle
 ```
 Shipping a v2 bundle changes how tops and bottoms look in existing worlds. It needs its own approval, and no
 upload happens in an offline run.
