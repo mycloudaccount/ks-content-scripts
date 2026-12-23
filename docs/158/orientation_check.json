@@ -1,0 +1,76 @@
+{
+  "faces": {
+    "bottom": {
+      "bottom-left": {
+        "expected": "grey",
+        "found": "grey",
+        "ok": true
+      },
+      "left centre": {
+        "expected": "grey",
+        "found": "grey",
+        "ok": true
+      },
+      "right centre": {
+        "expected": "red",
+        "found": "red",
+        "ok": true
+      },
+      "top centre": {
+        "expected": "yellow",
+        "found": "yellow",
+        "ok": true
+      },
+      "top-right": {
+        "expected": "orange",
+        "found": "orange",
+        "ok": true
+      }
+    },
+    "front": {
+      "bottom-left": {
+        "expected": "yellow",
+        "found": "yellow",
+        "ok": true
+      },
+      "left centre": {
+        "expected": "grey",
+        "found": "grey",
+        "ok": true
+      },
+      "top-right": {
+        "expected": "red",
+        "found": "red",
+        "ok": true
+      }
+    },
+    "top": {
+      "bottom-left": {
+        "expected": "grey",
+        "found": "grey",
+        "ok": true
+      },
+      "left centre": {
+        "expected": "grey",
+        "found": "grey",
+        "ok": true
+      },
+      "right centre": {
+        "expected": "red",
+        "found": "red",
+        "ok": true
+      },
+      "top centre": {
+        "expected": "blue",
+        "found": "blue",
+        "ok": true
+      },
+      "top-right": {
+        "expected": "magenta",
+        "found": "magenta",
+        "ok": true
+      }
+    }
+  },
+  "ok": true
+}
