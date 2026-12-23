@@ -2,7 +2,8 @@
 # Kingdom Stack - Batch Tile Renderer (Viewport-Fit Edition)
 # Blender 3.6+ / 4.x
 #
-# Now includes Azure Blob upload support.
+# Writes the tiles bundle locally. Azure Blob upload is legacy and off by default (#158): it only runs
+# with upload_to_azure set to true, which nothing ships with.
 # ============================================================
 
 import bpy
@@ -35,6 +36,9 @@ CONFIG = {
     "cycles_samples": 64,
     "cycles_denoise": True,
     "views": ["right", "back", "left", "front"],
+    # #158: top/bottom faces, rendered from the same model and written to the manifest's "faces"
+    # (manifest v2), never to "images"/"variants". Empty: the output is exactly as before.
+    "face_views": [],
 
     "camera_ortho": True,
     "camera_ortho_zoom": 1.4,
@@ -73,13 +77,18 @@ CONFIG = {
     # -----------------------------
     # AZURE BLOB CONFIG
     # -----------------------------
-    "upload_to_azure": True,
+    # #158: off by default; no ongoing Azure use. Only an explicit "upload_to_azure": true uploads.
+    "upload_to_azure": False,
     "azure_upload_mode": "individual",
     "azure_storage_account_name": "ksstorage",
     "azure_container_name": "game-assets",
     # Optional virtual folder inside the container
     "azure_blob_prefix": "tiles",
     "azure_zip_filename": "tiles_bundle.zip",
+    # #158: write the bundle zip locally (on by default), named bundle_zip_filename, independent of the
+    # Azure blob name above.
+    "write_local_bundle_zip": True,
+    "bundle_zip_filename": "tiles_bundle.zip",
 
     # -----------------------------
     # TILE MANIFEST CONFIG
@@ -252,7 +261,7 @@ def ensure_dir(path: str):
 
 
 def parse_cli_args(argv):
-    args = {"config": None}
+    args = {"config": None, "input_dir": None, "output_dir": None}
 
     if "--" in argv:
         argv = argv[argv.index("--") + 1:]
@@ -266,6 +275,12 @@ def parse_cli_args(argv):
             if i + 1 >= len(argv):
                 raise ValueError("Expected a path after --config")
             args["config"] = argv[i + 1]
+            i += 2
+            continue
+        if arg in ("--input-dir", "--output-dir"):
+            if i + 1 >= len(argv):
+                raise ValueError(f"Expected a path after {arg}")
+            args[arg[2:].replace("-", "_")] = argv[i + 1]
             i += 2
             continue
         raise ValueError(f"Unknown argument: {arg}")
@@ -311,7 +326,7 @@ def validate_required_tile_properties(tile_id, properties):
         )
 
 
-def build_tile_manifest_entry(tile_id, source_filename, rendered_images):
+def build_tile_manifest_entry(tile_id, source_filename, rendered_images, rendered_faces=None):
     tile_defaults = CONFIG.get("tile_defaults", {})
     tile_cfg = CONFIG.get("tile_metadata", {}).get(tile_id, {})
 
@@ -341,6 +356,10 @@ def build_tile_manifest_entry(tile_id, source_filename, rendered_images):
         ),
     }
 
+    # #158 (manifest v2): top/bottom pictures, apart from the side views.
+    if rendered_faces:
+        entry["faces"] = dict(rendered_faces)
+
     if "phaserColor" in tile_cfg:
         entry["phaserColor"] = tile_cfg["phaserColor"]
     elif "phaserColor" in tile_defaults:
@@ -350,8 +369,10 @@ def build_tile_manifest_entry(tile_id, source_filename, rendered_images):
 
 
 def write_tiles_manifest(output_dir, tile_entries):
+    has_faces = any(entry.get("faces") for entry in tile_entries)
     manifest = {
-        "version": CONFIG["tiles_manifest_version"],
+        # #158: version 2 marks the optional "faces"; without faces the version is unchanged.
+        "version": max(CONFIG["tiles_manifest_version"], 2) if has_faces else CONFIG["tiles_manifest_version"],
         "generatedBy": CONFIG["tiles_manifest_generated_by"],
         "tiles": tile_entries,
     }
@@ -556,9 +577,15 @@ def set_camera_view(cam_obj, view_name, objects):
     elif view_name == "right":
         cam_obj.location = Vector((dist, 0, tz))
     elif view_name == "top":
+        # #158: looking straight down; image up = back (+Y), image right = +X (as in the front view).
+        cam_obj.constraints.clear()
         cam_obj.location = Vector((0, 0, tz + dist))
+        cam_obj.rotation_euler = (0.0, 0.0, 0.0)
     elif view_name == "bottom":
+        # #158: looking straight up; image up = front (-Y), image right = +X (no mirroring).
+        cam_obj.constraints.clear()
         cam_obj.location = Vector((0, 0, tz - dist))
+        cam_obj.rotation_euler = (math.pi, 0.0, 0.0)
     elif view_name == "iso":
         cam_obj.location = Vector((dist, -dist, tz + dist))
     else:
@@ -603,6 +630,9 @@ def run():
     args = parse_cli_args(sys.argv)
     if args["config"]:
         load_config_file(args["config"])
+    for key in ("input_dir", "output_dir"):
+        if args[key]:
+            CONFIG[key] = args[key]
 
     input_dir = CONFIG["input_dir"]
     output_dir = CONFIG["output_dir"]
@@ -619,6 +649,9 @@ def run():
     if CONFIG.get("upload_to_azure"):
         blob_service_client = get_blob_service_client()
         container_client = ensure_blob_container(blob_service_client)
+    # #158: bundle files are collected for an upload in zip mode, or for a local zip.
+    collect_bundle = (container_client is not None and upload_mode == "zip") or bool(
+        CONFIG.get("write_local_bundle_zip"))
 
     files = [
         os.path.join(input_dir, f)
@@ -656,9 +689,14 @@ def run():
                 upload_file_to_azure(container_client, fp, source_blob_name)
             elif upload_mode == "zip":
                 bundle_files.append((fp, source_filename))
+        elif collect_bundle:
+            bundle_files.append((fp, source_filename))
 
         rendered_images = {}
-        for view in CONFIG["views"]:
+        rendered_faces = {}
+        side_views = list(CONFIG["views"])
+        face_views = [v for v in CONFIG.get("face_views", []) if v in ("top", "bottom")]
+        for view in side_views + face_views:
             set_camera_view(cam, view, meshes)
             bpy.context.view_layer.update()
             ensure_fully_in_view(cam, meshes)
@@ -678,7 +716,10 @@ def run():
 
             os.replace(temp_path, final_path)
             print("Saved locally:", final_path)
-            rendered_images[view] = final_filename
+            if view in face_views:
+                rendered_faces[view] = final_filename
+            else:
+                rendered_images[view] = final_filename
 
             if container_client is not None:
                 if upload_mode == "individual":
@@ -686,9 +727,11 @@ def run():
                     upload_file_to_azure(container_client, final_path, blob_name)
                 elif upload_mode == "zip":
                     bundle_files.append((final_path, final_filename))
+            elif collect_bundle:
+                bundle_files.append((final_path, final_filename))
 
         tile_entries.append(build_tile_manifest_entry(
-            base, source_filename, rendered_images))
+            base, source_filename, rendered_images, rendered_faces))
 
     manifest_path = None
     if CONFIG.get("write_tiles_manifest"):
@@ -702,6 +745,9 @@ def run():
             elif upload_mode == "zip":
                 bundle_files.append(
                     (manifest_path, os.path.basename(manifest_path)))
+        elif collect_bundle:
+            bundle_files.append(
+                (manifest_path, os.path.basename(manifest_path)))
 
     if container_client is not None and upload_mode == "zip":
         zip_filename = CONFIG["azure_zip_filename"]
@@ -709,6 +755,11 @@ def run():
         create_zip_bundle(zip_path, bundle_files)
         zip_blob_name = build_blob_name(zip_filename)
         upload_file_to_azure(container_client, zip_path, zip_blob_name)
+    elif collect_bundle:
+        # #158: offline run, the same zip written locally and nothing uploaded.
+        zip_path = os.path.join(output_dir, CONFIG["bundle_zip_filename"])
+        create_zip_bundle(zip_path, bundle_files)
+        print("Wrote local bundle:", zip_path)
 
 
 # ============================================================
