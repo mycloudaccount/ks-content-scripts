@@ -113,6 +113,66 @@ class PathFixtures(unittest.TestCase):
                     else:
                         self.assertNotEqual(name, plain_pictures[face], f"{tile['id']}.{face} should be its own")
 
+    def _inputs(self, with_stone=True):
+        """Fixtures, a fake render of the seven new tiles, and a base bundle with plain grass (and stone)."""
+        fixtures = os.path.join(self.dir, "fixtures")
+        os.makedirs(fixtures, exist_ok=True)
+        _, out, _, _ = mpf.build(self.dir)
+        for name, model in out.items():
+            mpf.write_vox(os.path.join(fixtures, name + ".vox"), model)
+        render = os.path.join(self.dir, "render")
+        os.makedirs(render, exist_ok=True)
+        tiles = []
+        for i, name in enumerate(build_path_bundle.NEW_TILES):
+            faces = {f: f"{name}__{f}.png" for f in ("top", "bottom")}
+            images = {v: f"{name}__{v}.png" for v in ("right", "back", "left", "front")}
+            for file in [*faces.values(), *images.values()]:
+                open(os.path.join(render, file), "wb").write(png((i, 0, 0, 255)))
+            open(os.path.join(render, name + ".obj"), "w").write("# obj\n")
+            variant = "plain" if name == "minecraft_mossy_stone" else "path_" + name.rsplit("_", 1)[1]
+            props = {"family": "mossy_stone" if "mossy" in name else "grass_dirt", "familyVariant": variant}
+            tiles.append({"id": name, "images": images, "faces": faces, "metadata": {"sourceModel": name + ".obj"}, "properties": props})
+        json.dump({"version": 2, "tiles": tiles}, open(os.path.join(render, "tiles.json"), "w"))
+        base = os.path.join(self.dir, "base.zip")
+        plains = ["minecraft_dirt_grass"] + (["minecraft_stone"] if with_stone else [])
+        manifest = []
+        with zipfile.ZipFile(base, "w") as z:
+            for pid in plains:
+                t = {"id": pid, "images": {v: f"{pid}__{v}.png" for v in ("right", "back", "left", "front")},
+                     "faces": {f: f"{pid}__{f}.png" for f in ("top", "bottom")}, "metadata": {"sourceModel": pid + ".obj"},
+                     "properties": {"type": pid}}
+                manifest.append(t)
+                for file in [*t["images"].values(), *t["faces"].values()]:
+                    z.writestr(file, png((200, 0, 0, 255)))
+                z.writestr(pid + ".obj", "# plain obj\n")
+            z.writestr("tiles.json", json.dumps({"version": 2, "tiles": manifest}))
+        return base, render, fixtures
+
+    def test_fallback_keeps_ids_and_shows_plain_art(self):
+        base, render, fixtures = self._inputs()
+        out_zip = os.path.join(self.dir, "fallback.zip")
+        build_path_bundle.main(base, render, fixtures, self.dir, out_zip, fallback=True)
+        with zipfile.ZipFile(out_zip) as z:
+            manifest = json.loads(z.read("tiles.json"))
+            names = set(z.namelist())
+        by_id = {t["id"]: t for t in manifest["tiles"]}
+        self.assertEqual(sorted(by_id), sorted(["minecraft_dirt_grass", "minecraft_stone", *build_path_bundle.NEW_TILES]))
+        for tile_id in build_path_bundle.NEW_TILES:
+            tile, source = by_id[tile_id], by_id[build_path_bundle.fallback_of(tile_id)]
+            self.assertEqual({**tile["images"], **tile["faces"]}, {**source["images"], **source["faces"]}, tile_id)
+            self.assertEqual(tile["metadata"]["sourceModel"], source["metadata"]["sourceModel"])
+            self.assertIn("family", tile["properties"])  # family metadata kept
+        # Nothing new is shipped: no file of a new tile is in the bundle.
+        self.assertFalse(any(n.startswith(tuple(build_path_bundle.NEW_TILES)) for n in names), sorted(names))
+
+    def test_builds_are_byte_identical(self):
+        base, render, fixtures = self._inputs()
+        for fallback in (False, True):
+            a, b = os.path.join(self.dir, "a.zip"), os.path.join(self.dir, "b.zip")
+            build_path_bundle.main(base, render, fixtures, self.dir, a, fallback=fallback)
+            build_path_bundle.main(base, render, fixtures, self.dir, b, fallback=fallback)
+            self.assertEqual(open(a, "rb").read(), open(b, "rb").read(), f"fallback={fallback}")
+
     def test_checker_compares_exact_rgba(self):
         a = Image.new("RGBA", (8, 8), (10, 20, 30, 255))
         b = a.copy()
