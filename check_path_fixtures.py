@@ -38,8 +38,14 @@ def load(d, tile, face):
 
 
 def differing(a, b):
-    diff = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v else 0)
-    return sum(1 for v in diff.tobytes() if v)
+    """Pixels where any of R, G, B or A differs, by any amount (exact; no luminance rounding)."""
+    if a.size != b.size:
+        return a.size[0] * a.size[1]
+    bands = ImageChops.difference(a.convert("RGBA"), b.convert("RGBA")).split()
+    worst = bands[0]
+    for band in bands[1:]:
+        worst = ImageChops.lighter(worst, band)
+    return worst.size[0] * worst.size[1] - worst.histogram()[0]
 
 
 def is_cap(px):

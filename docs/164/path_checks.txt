@@ -1,31 +1,31 @@
 ok   minecraft_dirt_grass_path_start front: 0 px differ from minecraft_dirt_grass
 ok   minecraft_dirt_grass_path_start back: 0 px differ from minecraft_dirt_grass
-ok   minecraft_dirt_grass_path_start right: 14653 px differ from minecraft_dirt_grass (notch expected: True)
+ok   minecraft_dirt_grass_path_start right: 20460 px differ from minecraft_dirt_grass (notch expected: True)
 ok   minecraft_dirt_grass_path_start left: 0 px differ from minecraft_dirt_grass (notch expected: False)
 ok   minecraft_dirt_grass_path_straight front: 0 px differ from minecraft_dirt_grass
 ok   minecraft_dirt_grass_path_straight back: 0 px differ from minecraft_dirt_grass
-ok   minecraft_dirt_grass_path_straight right: 14653 px differ from minecraft_dirt_grass (notch expected: True)
-ok   minecraft_dirt_grass_path_straight left: 13710 px differ from minecraft_dirt_grass (notch expected: True)
+ok   minecraft_dirt_grass_path_straight right: 20460 px differ from minecraft_dirt_grass (notch expected: True)
+ok   minecraft_dirt_grass_path_straight left: 19097 px differ from minecraft_dirt_grass (notch expected: True)
 ok   minecraft_dirt_grass_path_end front: 0 px differ from minecraft_dirt_grass
 ok   minecraft_dirt_grass_path_end back: 0 px differ from minecraft_dirt_grass
 ok   minecraft_dirt_grass_path_end right: 0 px differ from minecraft_dirt_grass (notch expected: False)
-ok   minecraft_dirt_grass_path_end left: 13710 px differ from minecraft_dirt_grass (notch expected: True)
+ok   minecraft_dirt_grass_path_end left: 19097 px differ from minecraft_dirt_grass (notch expected: True)
 ok   grass_dirt top join start|straight: 0 rows differ, 154 path rows at the join
 ok   grass_dirt top join straight|straight: 0 rows differ, 154 path rows at the join
 ok   grass_dirt top join straight|end: 0 rows differ, 154 path rows at the join
 ok   minecraft_mossy_stone_path_start front: 0 px differ from minecraft_mossy_stone
 ok   minecraft_mossy_stone_path_start back: 0 px differ from minecraft_mossy_stone
-ok   minecraft_mossy_stone_path_start right: 13399 px differ from minecraft_mossy_stone (notch expected: True)
+ok   minecraft_mossy_stone_path_start right: 14172 px differ from minecraft_mossy_stone (notch expected: True)
 ok   minecraft_mossy_stone_path_start left: 0 px differ from minecraft_mossy_stone (notch expected: False)
 ok   minecraft_mossy_stone_path_straight front: 0 px differ from minecraft_mossy_stone
 ok   minecraft_mossy_stone_path_straight back: 0 px differ from minecraft_mossy_stone
-ok   minecraft_mossy_stone_path_straight right: 13399 px differ from minecraft_mossy_stone (notch expected: True)
-ok   minecraft_mossy_stone_path_straight left: 12636 px differ from minecraft_mossy_stone (notch expected: True)
+ok   minecraft_mossy_stone_path_straight right: 14172 px differ from minecraft_mossy_stone (notch expected: True)
+ok   minecraft_mossy_stone_path_straight left: 13269 px differ from minecraft_mossy_stone (notch expected: True)
 ok   minecraft_mossy_stone_path_end front: 0 px differ from minecraft_mossy_stone
 ok   minecraft_mossy_stone_path_end back: 0 px differ from minecraft_mossy_stone
 ok   minecraft_mossy_stone_path_end right: 0 px differ from minecraft_mossy_stone (notch expected: False)
-ok   minecraft_mossy_stone_path_end left: 12636 px differ from minecraft_mossy_stone (notch expected: True)
+ok   minecraft_mossy_stone_path_end left: 13269 px differ from minecraft_mossy_stone (notch expected: True)
 ok   mossy_stone top join start|straight: 0 rows differ, 154 path rows at the join
 ok   mossy_stone top join straight|straight: 0 rows differ, 154 path rows at the join
 ok   mossy_stone top join straight|end: 0 rows differ, 154 path rows at the join
-ok   minecraft_mossy_stone front: 19285 px differ from minecraft_stone (the moss cap)
+ok   minecraft_mossy_stone front: 20093 px differ from minecraft_stone (the moss cap)
