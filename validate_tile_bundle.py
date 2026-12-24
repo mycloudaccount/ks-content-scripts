@@ -26,7 +26,8 @@ import zipfile
 from png_lite import read_header, read_rgba
 
 FACE_NAMES = ("top", "bottom")
-SAME_FIELDS = ("images", "variants", "uiColor", "phaserColor", "properties", "metadata")
+SAME_FIELDS = ("images", "variants", "uiColor", "phaserColor", "metadata")
+# A reference tile's properties must all stay as they were; new keys may be added (#164 family metadata).
 
 
 def reference_problem(value):
@@ -149,6 +150,13 @@ def check(bundle_path, reference_path=None, size=256, require_faces=()):
                 for field in SAME_FIELDS:
                     if ref.get(field) != got.get(field):
                         problems.append(f"{ref.get('id')}: {field} differs from the reference")
+                ref_props, got_props = ref.get("properties") or {}, got.get("properties")
+                if not isinstance(got_props, dict) and ref_props:
+                    problems.append(f"{ref.get('id')}: properties differs from the reference")
+                elif isinstance(got_props, dict):
+                    for key, value in ref_props.items():
+                        if got_props.get(key, object()) != value:
+                            problems.append(f"{ref.get('id')}: properties.{key} differs from the reference")
     return problems, notes
 
 

@@ -117,6 +117,18 @@ class ValidateTileBundle(unittest.TestCase):
         self.assertIn("b: uiColor differs from the reference", problems(bundle([tile("a"), changed]), reference_path=ref))
         self.assertIn("b: in the reference but not in the bundle", problems(bundle([tile("a")]), reference_path=ref))
 
+    def test_reference_properties_are_additive(self):
+        ref = os.path.join(tempfile.mkdtemp(), "ref.json")
+        base = {"biome": "grassland", "type": "dirt_grass"}
+        with open(ref, "w") as f:
+            json.dump({"version": 1, "tiles": [tile("a", properties=dict(base))]}, f)
+        added = tile("a", properties={**base, "family": "grass_dirt", "familyVariant": "plain"})
+        self.assertEqual(problems(bundle([added]), reference_path=ref), [])
+        changed = tile("a", properties={**base, "type": "grass"})
+        self.assertIn("a: properties.type differs from the reference", problems(bundle([changed]), reference_path=ref))
+        removed = tile("a", properties={"biome": "grassland"})
+        self.assertIn("a: properties.type differs from the reference", problems(bundle([removed]), reference_path=ref))
+
 
 if __name__ == "__main__":
     unittest.main()

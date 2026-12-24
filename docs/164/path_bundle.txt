@@ -1,0 +1,9 @@
+minecraft_mossy_stone: all faces rendered
+minecraft_dirt_grass_path_start: reuses minecraft_dirt_grass's front, back, left, bottom
+minecraft_dirt_grass_path_straight: reuses minecraft_dirt_grass's front, back, bottom
+minecraft_dirt_grass_path_end: reuses minecraft_dirt_grass's front, back, right, bottom
+minecraft_mossy_stone_path_start: reuses minecraft_mossy_stone's front, back, left, bottom
+minecraft_mossy_stone_path_straight: reuses minecraft_mossy_stone's front, back, bottom
+minecraft_mossy_stone_path_end: reuses minecraft_mossy_stone's front, back, right, bottom
+wrote ..\bundles\paths.zip: 13 tiles, 70 files
+e61d1c19ebeff2a0e8633f74700496b388c109657a5250a5111f1160e3bbf7e7  paths.zip (3573635 B, local only)
