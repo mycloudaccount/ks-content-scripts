@@ -55,6 +55,7 @@
         "type": "dirt_grass",
         "uiColor": "bg-green-500",
         "family": "grass_dirt",
+        "familyLabel": "Grass and Dirt",
         "familyVariant": "plain"
       }
     },
@@ -107,6 +108,7 @@
         "biome": "mountain",
         "type": "mossy_stone",
         "family": "mossy_stone",
+        "familyLabel": "Mossy Stone",
         "familyVariant": "plain"
       }
     },
@@ -119,6 +121,7 @@
         "biome": "grassland",
         "type": "dirt_grass_path_start",
         "uiColor": "bg-green-500",
+        "familyLabel": "Grass and Dirt",
         "family": "grass_dirt",
         "familyVariant": "path_start",
         "editorViews": [
@@ -136,6 +139,7 @@
         "biome": "grassland",
         "type": "dirt_grass_path_straight",
         "uiColor": "bg-green-500",
+        "familyLabel": "Grass and Dirt",
         "family": "grass_dirt",
         "familyVariant": "path_straight",
         "editorViews": [
@@ -153,6 +157,7 @@
         "biome": "grassland",
         "type": "dirt_grass_path_end",
         "uiColor": "bg-green-500",
+        "familyLabel": "Grass and Dirt",
         "family": "grass_dirt",
         "familyVariant": "path_end",
         "editorViews": [
@@ -167,6 +172,7 @@
       "properties": {
         "biome": "mountain",
         "type": "mossy_stone_path_start",
+        "familyLabel": "Mossy Stone",
         "family": "mossy_stone",
         "familyVariant": "path_start",
         "editorViews": [
@@ -181,6 +187,7 @@
       "properties": {
         "biome": "mountain",
         "type": "mossy_stone_path_straight",
+        "familyLabel": "Mossy Stone",
         "family": "mossy_stone",
         "familyVariant": "path_straight",
         "editorViews": [
@@ -195,6 +202,7 @@
       "properties": {
         "biome": "mountain",
         "type": "mossy_stone_path_end",
+        "familyLabel": "Mossy Stone",
         "family": "mossy_stone",
         "familyVariant": "path_end",
         "editorViews": [

@@ -34,7 +34,7 @@ SLICES = {
     "left": lambda i, j: (0, i, j), "right": lambda i, j: (SIZE - 1, i, j),
     "bottom": lambda i, j: (i, j, 0), "top": lambda i, j: (i, j, SIZE - 1),
 }
-FAMILY_PROPS = {"family": "grass_dirt", "familyVariant": "plain"}
+FAMILY_PROPS = {"family": "grass_dirt", "familyLabel": "Grass and Dirt", "familyVariant": "plain"}
 
 
 def same_slice(a, b, face):
